@@ -17,3 +17,15 @@ main{max-width:600px;padding:0 16px 30px}header{margin:0 -16px;height:78px;paddi
 @media(prefers-reduced-motion:no-preference){.tab-panel{animation:panel-enter .14s ease-out}@keyframes panel-enter{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}}
 .context-issues{list-style:none;padding:0;margin:16px 0;display:grid;gap:10px;max-height:380px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.context-issues>li{padding:12px;border:1px solid #6b414b;border-radius:10px;background:#32212a}.context-issues strong{display:block;color:#ffdbdf;font-size:12px;text-transform:none}.context-issues p{margin-top:6px;color:#d9c5ca;font-size:12px;line-height:1.65}.context-issues details{margin-top:8px}.context-issues summary{font-size:12px;color:#dbcaff;cursor:pointer}.context-issues details ul{padding-left:18px;margin:8px 0 0}.context-issues details li{margin:6px 0;color:#e4d8dc}
 #contact-copy-list>div .assign-field{grid-column:2 / -1;justify-self:end;font-size:11px}
+
+/* Answer chat follows the compact workspace palette. */
+.answer-chat .section-heading{display:flex;justify-content:space-between;align-items:start;gap:8px}
+.chat-messages{display:grid;gap:12px;max-height:52vh;overflow-y:auto;overscroll-behavior:contain;margin:16px 0;padding:2px}
+.chat-message{padding:12px;border:1px solid var(--border,#334155);border-radius:10px;min-width:0}
+.chat-message p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin:8px 0}
+.chat-user{margin-left:20px;background:rgba(59,130,246,.08)}
+.chat-assistant{margin-right:8px}
+.chat-message>strong{font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.chat-suggestions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.chat-suggestions button,.chat-message button{font-size:11px;padding:6px 9px}
+#chat-input{width:100%;box-sizing:border-box;resize:vertical}

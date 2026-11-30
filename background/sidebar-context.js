@@ -158,13 +158,13 @@
         }
         const result=await chrome.tabs.sendMessage(current.tab.id,{type:'SQC_SIDEBAR_ACTION',action:type,...(type==='previewScreenshot'?{screenshotId}:{})},{frameId});if(!result?.success)throw new Error(result?.error||'Refresh the application page and try again.');return result;
       }
-      async function answer(questions,{requestId,signal}){
+      async function answer(questions,{requestId,signal,customInstructions}){
         const current=await context(true),sender={url:current.tab.url,tab:current.tab};
         if((await availability?.check(current.tab.id,current.cfg))?.blocking)throw new Error('This job page is unavailable. No screening request was sent.');
         const cancel=()=>{session.handle({type:'SQC_CANCEL_QUESTIONS',requestId},sender).catch(()=>{});};
         signal?.throwIfAborted();signal?.addEventListener('abort',cancel,{once:true});
         try{
-          const result=await session.handle({type:'SQC_ANSWER_QUESTIONS',requestId,url:current.tab.url,context:current.c,
+          const result=await session.handle({type:'SQC_ANSWER_QUESTIONS',requestId,url:current.tab.url,context:current.c,customInstructions,
             questions:questions.map(q=>({...q,type:q.type==='yes_no'?'radio':['date','email','url','tel'].includes(q.type)?'text':q.type||'textarea'}))},sender);
           if(!result?.success)throw Object.assign(new Error(result?.error||'ApplyFlow did not return screening answers.'),{debug:result?.debug});
           signal?.throwIfAborted();return result.answers;

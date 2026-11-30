@@ -44,7 +44,7 @@
     if(name==='resume'&&currentTab!=='resume')returnTab=currentTab;
     currentTab=name;
     document.querySelectorAll('[data-tab]').forEach(button=>{const active=button.dataset.tab===name;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus();});
-    for(const id of ['overview','resume','qa'])node('panel-'+id).hidden=id!==name;
+    for(const id of ['overview','resume','qa','chat'])node('panel-'+id).hidden=id!==name;
     if(name==='resume')node('resume-section').open=contextReady&&!resumeReady;
     window.scrollTo(0,0);
   }
@@ -75,7 +75,7 @@
   }
   document.querySelectorAll('[data-tab]').forEach(button=>{
     button.addEventListener('click',()=>selectTab(button.dataset.tab));
-    button.addEventListener('keydown',event=>{const tabs=['overview','resume','qa'],i=tabs.indexOf(button.dataset.tab);let next;if(event.key==='ArrowRight')next=tabs[(i+1)%3];if(event.key==='ArrowLeft')next=tabs[(i+2)%3];if(event.key==='Home')next=tabs[0];if(event.key==='End')next=tabs[2];if(next){event.preventDefault();selectTab(next,true);}});
+    button.addEventListener('keydown',event=>{const tabs=['overview','resume','qa','chat'],i=tabs.indexOf(button.dataset.tab);let next;if(event.key==='ArrowRight')next=tabs[(i+1)%tabs.length];if(event.key==='ArrowLeft')next=tabs[(i+tabs.length-1)%tabs.length];if(event.key==='Home')next=tabs[0];if(event.key==='End')next=tabs[tabs.length-1];if(next){event.preventDefault();selectTab(next,true);}});
   });
   function applyPolicy(policy){
     if(!policy)return;window.SQCDeploymentPolicy=policy;
@@ -86,6 +86,7 @@
   }
   function stopPending(){if(activeRequest){const id=activeRequest;activeRequest=null;send({type:'QA_CANCEL',requestId:id}).catch(()=>{});busy(false);}}
   async function resetContext(){
+    window.dispatchEvent(new CustomEvent('sqc:chat-context',{detail:{binding:''}}));
     put('portal-resume-summary','');
     contextReady=false;canAutofill=false;window.SQCJobReady=false;node('sqc-context').hidden=true;node('job-waiting').hidden=false;
     node('qa-tools').hidden=true;node('qa-unavailable').hidden=false;node('sqc-resume-facts').hidden=true;
@@ -165,6 +166,7 @@
       put('original-file-status',state.resume?.fileError||state.resume?.hasOriginal?(state.resume?.fileError||((state.resume.source==='sqc_upload'?'Your upload':'From ApplyFlow')+' | Original '+extension.replace('.','').toUpperCase()+' | Filename normalized; file bytes unchanged.')):'Resume text may be available, but no original attachment has been loaded.');
       node('attach-resume-now').disabled=!state.resume?.hasOriginal;node('download-named-resume').disabled=!state.resume?.hasOriginal;
       const c=state.context,binding=JSON.stringify([c.applicationSessionId,c.profileId,c.profileVersion,c.jobId,c.resumeId,c.resumeVersion]);
+      window.dispatchEvent(new CustomEvent('sqc:chat-context',{detail:{binding}}));
       if(binding!==lastContext){
         if(lastContext){stopPending();put('portal-resume-summary','');attachedPortalResume=null;liveFields=[];queuedQuestions=[];renderQuestions();clearAnswers();}
         lastContext=binding;await resumeAction('QA_RESUME_STATE');

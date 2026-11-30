@@ -22,6 +22,7 @@ window.chrome={runtime:{id:'sidebar',getURL:p=>'/'+p,getManifest:()=>({side_pane
   if(message.type==='QA_RESUME_STATE'){if(window.__resumeStateGate)await window.__resumeStateGate;if(window.__resumeReadError)return {success:false,error:'Temporary verification failure'};return {success:true,state:{resume:__resume}};}
   if(message.type==='QA_DEFAULTS_STATE')return {success:true,value:{active:{source:'extension_defaults',text:'Visa sponsorship now or in future: No.'},starter:'Visa sponsorship now or in future: No.'}};
   if(message.type==='QA_SCAN_FORM'){if(window.__scanError)return {success:false,error:window.__scanError};if(window.__scanResult)return window.__scanResult;return {success:true,pageKey:'document-one',questions:[{id:'sponsorship',question:'Will you require sponsorship now or in the future?',type:'text',source:{tabId:7,documentId:'document-one',url:'https://portal.test/jobs/1/apply',snapshot:'one',contextKey:'one'}}]};}
+  if(message.type==='QA_CHAT'){if(window.__chatGate)await window.__chatGate;return {success:true,requestId:message.requestId,reply:window.__chatReply||'At Example Company I built the documented Python pipeline.'};}
   if(message.type==='QA_ANSWER')return {success:true,requestId:message.requestId,answers:message.questions.map(q=>({...q,answer:'No'}))};
   if(message.type==='SQC_SIDEBAR_ACTION'){__portalActions.push(message.action);if(message.action==='alreadyApplied')__duplicateAcknowledged=true;return {success:true};}
   if(message.type==='QA_APPLY_ANSWER')return {success:true};

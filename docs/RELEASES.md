@@ -1,3 +1,7 @@
+## 1.6.30 — AI answer chat
+
+Full SQC adds an AI chat tab for completely new questions, resume-grounded project answers, and follow-up refinements. Conversations clear when the candidate, job or resume changes; Stop cancels an active request. Replies can be copied for review and are never automatically submitted. Uses the authenticated, asynchronous screening API without exposing provider keys.
+
 # Release variants and branch workflow
 
 Full SQC 1.6.29 / standalone Q&A 2.11.2 merge the incoming Codex reliability fixes while retaining deployed sign-in defaults, PDF-only ApplyFlow delivery, normalized skills, typed checkbox answers and Q&A diagnostics. SQC batches are sequential; asynchronous jobs have a ten-minute per-batch deadline, safe status retries, original-request lookup after a lost POST response, and explicit provider failure reporting. Original-request lookup requires backend support. Current and incoming regression tests are retained; release versions increase independently for each build.
