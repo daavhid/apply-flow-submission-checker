@@ -196,6 +196,9 @@ async function runSidebarSmoke(){
   const report=JSON.parse(node('qa-debug-report').textContent);check(report.errors[0].httpStatus===200&&report.errors[0].providerStatus===429&&report.errors[0].requestId==='parent-request','Debug lost transport/provider status or request correlation');
   let copiedDebug='';const beforeDebugWrite=navigator.clipboard.writeText;navigator.clipboard.writeText=async value=>copiedDebug=value;node('copy-qa-debug').click();await wait(()=>copiedDebug.includes('SQC_QA_DEBUG'));navigator.clipboard.writeText=beforeDebugWrite;
   check(!copiedDebug.includes('Private question text'),'Debug export included question content');node('clear-qa-debug').click();check(!node('qa-debug'),'Debug clear action did not remove the report');
+  window.dispatchEvent(new CustomEvent('sqc:chat-context',{detail:{binding:'chat-candidate-one-job-one'}}));
+  acceptAnswers([{id:'refine-chat-example',question:'Describe your project',answer:'At Example Company I built a Python pipeline.'}],'chat-refinement-test');
+  const refine=Array.from(document.querySelectorAll('#answers button')).find(b=>b.textContent==='Refine in chat');check(refine,'Generated answers cannot be opened in chat');refine.click();check(!node('panel-chat').hidden&&node('chat-input').value.includes('more specific'),'Refine in chat did not open the selected answer');check(node('chat-messages').textContent.includes('Python pipeline'),'The selected draft was not included in the chat');node('chat-clear').click();
   node('tab-chat').click();check(!node('panel-chat').hidden&&node('panel-qa').hidden,'AI chat is not a dedicated workspace tab');
   window.dispatchEvent(new CustomEvent('sqc:chat-context',{detail:{binding:'chat-candidate-one-job-one'}}));
   node('chat-input').value='What project makes me a good fit for this new role?';node('chat-form').requestSubmit();

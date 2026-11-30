@@ -18,6 +18,12 @@
   function clear(){revision++;stop();history=[];node('chat-messages').replaceChildren();const empty=document.createElement('p');empty.className='empty';empty.textContent='Ask a new question using the selected resume, or add project details to refine an answer.';node('chat-messages').append(empty);node('chat-input').value='';state(binding?'New chat. Using this job’s selected resume.':'Open a verified job to start.');}
   window.addEventListener('sqc:chat-context',event=>{const next=event.detail?.binding||'';if(next!==binding){binding=next;clear();}state();});
   chrome.runtime.onMessage.addListener(message=>{if(['QA_RESUME_CHANGED','QA_DEFAULTS_CHANGED'].includes(message.type))clear();});
+  window.addEventListener('sqc:chat-seed',event=>{
+    if(!binding)return;
+    const question=event.detail?.question,answer=event.detail?.answer;if(typeof question!=='string'||typeof answer!=='string'||!answer.trim())return;
+    clear();history=[{role:'user',content:question.slice(0,4000)},{role:'assistant',content:answer.slice(0,12000)}];bubble('user',history[0].content);bubble('assistant',history[1].content);
+    node('chat-input').value='Make this answer more specific using only the projects and company experience in my resume.';state('Ask a follow-up to refine this draft against the selected resume.');node('chat-input').focus();
+  });
   node('chat-clear').addEventListener('click',clear);
   node('chat-stop').addEventListener('click',()=>{revision++;stop();state('Stopped. You can ask again.');});
   document.querySelectorAll('[data-chat-prompt]').forEach(button=>button.addEventListener('click',()=>{node('chat-input').value=button.dataset.chatPrompt;node('chat-input').focus();}));
