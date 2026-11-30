@@ -3,7 +3,7 @@
 
 :root{--bg:#0e111a;--panel:#171c28;--line:#2b3243;--muted:#9ba8bd;--purple:#b2a0ff;font-size:14px}
 main{max-width:600px;padding:0 16px 30px}header{margin:0 -16px;height:78px;padding:16px;background:#0e111af5}header h1{font-size:17px}.sidebar-tag{display:none}.brand{width:40px;height:40px}
-.workspace-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;position:sticky;top:78px;z-index:19;padding:8px 0 12px;background:var(--bg);margin-bottom:10px}
+.workspace-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;top:78px;z-index:19;padding:8px 0 12px;background:var(--bg);margin-bottom:10px}
 .workspace-tabs button{background:transparent;border-color:transparent;color:var(--muted);padding:10px 4px;border-radius:9px;font-size:12px}.workspace-tabs button[aria-selected=true]{background:#27233d;color:#e1d9ff;border-color:#554876}.workspace-tabs button:hover{color:#e1d9ff}
 .tab-panel>.panel{margin-bottom:16px}.tab-panel>h2{margin:10px 0 5px}.tab-panel>#resume-edit{margin:16px 0}#resume-tab-dot{color:var(--amber)}
 .account-panel{background:linear-gradient(145deg,#201e32,#171c28);padding:20px}.account-panel>h2{margin-top:7px;font-size:19px}.account-panel>#account-email{margin-top:2px;font-size:12px}
