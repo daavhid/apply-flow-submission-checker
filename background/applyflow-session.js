@@ -513,6 +513,7 @@
       const overviewProfiles=[...(profile?[profile]:[]),...((auth||displayAuth)?.assignedProfiles||[]).filter(p=>p.id!==profile?.id)];
       return { success: true, settings, activeProfile: profile, profiles: overviewProfiles, integration,
         applyFlowContext: context ? { jobId: context.job.id, jobTitle: context.job.title, company: context.job.company,
+          jobUrl: context.job.url, jobVersion: context.job.version, jobDescription: context.job.jobDescription || '', targetStack: context.job.targetStack || '', techStacks: context.job.techStacks || [],
           duplicate:policy.duplicate(context),duplicateCheckStatus:context.duplicateCheck?.status||'UNKNOWN',
           currentStatus: context.status, applier: auth.applier, profileName: profile.fullName } : null };
     }

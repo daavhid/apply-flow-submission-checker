@@ -1771,112 +1771,7 @@ window.JobFormExtractor = (function () {
 
   // Intelligently identify the required technical stack track of the current job opening
   function detectJobTechStack(jobTitle = '', jdText = '', applyFlow = {}) {
-    // 1. Explicit track passed from Apply-Flow parameters/context
-    const explicitTrack = (
-      applyFlow?.targetStack ||
-      applyFlow?.techStack ||
-      applyFlow?.stack ||
-      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('applyflow_target_stack') : '') ||
-      ''
-    ).toLowerCase().trim();
-
-    if (explicitTrack) {
-      if (explicitTrack.includes('c#') || explicitTrack.includes('.net') || explicitTrack.includes('dotnet') || explicitTrack.includes('csharp')) {
-        return { key: 'dotnet', title: 'Full Stack C# / .NET / Cloud', confidence: 'explicit', source: 'Apply-Flow' };
-      }
-      if (explicitTrack.includes('python')) {
-        return { key: 'python', title: 'Full Stack Python / AI / Cloud', confidence: 'explicit', source: 'Apply-Flow' };
-      }
-      if (explicitTrack.includes('java') && !explicitTrack.includes('javascript')) {
-        return { key: 'java', title: 'Full Stack Java / Spring / Cloud', confidence: 'explicit', source: 'Apply-Flow' };
-      }
-      if (explicitTrack.includes('php') || explicitTrack.includes('laravel')) {
-        return { key: 'php', title: 'Full Stack PHP / Laravel / Cloud', confidence: 'explicit', source: 'Apply-Flow' };
-      }
-    }
-
-    const tLower = (jobTitle || '').toLowerCase();
-    const jLower = (jdText || '').toLowerCase();
-    const combined = `${tLower}\n${jLower}`;
-
-    if (!tLower && !jLower) {
-      return { key: 'unknown', title: 'General Engineering', confidence: 'none' };
-    }
-
-    // 2. High-Confidence Job Title Clues
-    if (/\b(c#|csharp|\.net|dotnet|asp\.net)\b/i.test(tLower)) {
-      return { key: 'dotnet', title: 'Full Stack C# / .NET / Cloud', confidence: 'high', source: 'Job Title', matchedTokens: ['c#/.net'] };
-    }
-    if (/\b(python|django|fastapi|flask)\b/i.test(tLower)) {
-      return { key: 'python', title: 'Full Stack Python / AI / Cloud', confidence: 'high', source: 'Job Title', matchedTokens: ['python'] };
-    }
-    if (/\b(java|spring\s*boot)\b/i.test(tLower) && !/\b(javascript)\b/i.test(tLower)) {
-      return { key: 'java', title: 'Full Stack Java / Spring / Cloud', confidence: 'high', source: 'Job Title', matchedTokens: ['java'] };
-    }
-    if (/\b(php|laravel|symfony)\b/i.test(tLower)) {
-      return { key: 'php', title: 'Full Stack PHP / Laravel / Cloud', confidence: 'high', source: 'Job Title', matchedTokens: ['php'] };
-    }
-    // High-confidence Domain Specific Titles:
-    // Informatics, Cheminformatics, Bioinformatics, Machine Learning, Data Science, AI Engineer are 99% Python in biotech & tech
-    if (/\b(informatics|bioinformatics|cheminformatics|machine learning|deep learning|data scientist|data science|ai engineer|ml engineer|mlops|computational biology|computational chemistry)\b/i.test(tLower)) {
-      return { key: 'python', title: 'Full Stack Python / AI / Cloud', confidence: 'high', source: 'Domain (Informatics/AI)', matchedTokens: ['informatics/ai'] };
-    }
-
-    // 3. Keyword Scoring across JD Text
-    const patterns = {
-      dotnet: [
-        /\bc#\b/gi, /\b\.net\b/gi, /\bdotnet\b/gi, /\basp\.net\b/gi, /\bentity\s*framework\b/gi,
-        /\bef\s*core\b/gi, /\blinq\b/gi, /\bblazor\b/gi, /\bwpf\b/gi, /\bwcf\b/gi, /\bcsharp\b/gi
-      ],
-      python: [
-        /\bpython\b/gi, /\bpython\s*3\b/gi, /\bdjango\b/gi, /\bfastapi\b/gi, /\bflask\b/gi,
-        /\bpytorch\b/gi, /\btensorflow\b/gi, /\bpandas\b/gi, /\bnumpy\b/gi, /\bcelery\b/gi,
-        /\bpydantic\b/gi, /\bcheminformatics\b/gi, /\bbioinformatics\b/gi, /\brdkit\b/gi,
-        /\bjupyter\b/gi, /\bscikit-learn\b/gi, /\bcomputational chemistry\b/gi
-      ],
-      java: [
-        /\bjava\b/gi, /\bspring\s*boot\b/gi, /\bhibernate\b/gi, /\bspring\s*framework\b/gi,
-        /\bmaven\b/gi, /\bgradle\b/gi, /\bjvm\b/gi
-      ],
-      php: [
-        /\bphp\b/gi, /\blaravel\b/gi, /\bsymfony\b/gi, /\bcomposer\b/gi, /\bwordpress\b/gi
-      ]
-    };
-
-    const scores = { dotnet: 0, python: 0, java: 0, php: 0 };
-    const matchedTokens = { dotnet: [], python: [], java: [], php: [] };
-
-    for (const [stackKey, regexList] of Object.entries(patterns)) {
-      for (const r of regexList) {
-        const matches = combined.match(r);
-        if (matches && matches.length > 0) {
-          scores[stackKey] += matches.length;
-          matchedTokens[stackKey].push(matches[0]);
-        }
-      }
-    }
-
-    // Find the highest scoring stack
-    const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
-    const [topKey, topScore] = sorted[0];
-
-    if (topScore >= 2) {
-      const titles = {
-        dotnet: 'Full Stack C# / .NET / Cloud',
-        python: 'Full Stack Python / AI / Cloud',
-        java: 'Full Stack Java / Spring / Cloud',
-        php: 'Full Stack PHP / Laravel / Cloud'
-      };
-      return {
-        key: topKey,
-        title: titles[topKey] || topKey,
-        confidence: topScore >= 4 ? 'high' : 'medium',
-        score: topScore,
-        matchedTokens: Array.from(new Set(matchedTokens[topKey].map(t => t.toLowerCase())))
-      };
-    }
-
-    return { key: 'unknown', title: 'General Engineering', confidence: 'low' };
+    return window.SQCJobPosting?.detectStack(jobTitle, jdText, applyFlow) || {key:'unknown',title:'General Engineering',confidence:'low'};
   }
 
   // Detect Job Information (Job Title, Company, Requisition ID, URL) and preserve context across multi-page/state changes
@@ -2163,6 +2058,7 @@ window.JobFormExtractor = (function () {
       current_page_url: window.location.href,
       jd_salary: jdSalary,
       jd_text: jdText,
+      jd_extraction: window.__SQC_JOB_POSTING ? { source: window.__SQC_JOB_POSTING.source, key: window.__SQC_JOB_POSTING.key, sections: window.__SQC_JOB_POSTING.sections, warnings: window.__SQC_JOB_POSTING.warnings, truncated: window.__SQC_JOB_POSTING.truncated } : null,
       detected_job_stack: detectedJobStack
     };
   }
@@ -2722,7 +2618,7 @@ window.JobFormExtractor = (function () {
     const effectiveJdSalary = (job.jd_salary && job.jd_salary.has_jd_salary)
       ? job.jd_salary
       : ((savedState.jd_salary && savedState.jd_salary.has_jd_salary) ? savedState.jd_salary : (job.jd_salary || null));
-    const effectiveJdText = job.jd_text || savedState.jd_text || '';
+    const effectiveJdText = job.jd_text || '';
     const effectiveJobTitle = (job.job_title && job.job_title !== 'Application Role')
       ? job.job_title
       : (savedState.job_title || job.job_title || 'Application Role');
@@ -2746,6 +2642,7 @@ window.JobFormExtractor = (function () {
       current_page_url: window.location.href,
       jd_salary: effectiveJdSalary,
       jd_text: effectiveJdText,
+      jd_extraction: job.jd_extraction,
       detected_job_stack: job.detected_job_stack,
 
       candidate_first_name: mergedFirstName,
@@ -3870,75 +3767,17 @@ window.JobFormExtractor = (function () {
 
   // Extract full Job Description text from ATS DOM and persist across multi-page steps
   function extractJdFullText() {
-    if (window.__SQC_APPLYFLOW_CONTEXT) {
-      const af = window.__SQC_APPLYFLOW_CONTEXT;
-      if (af.jobDescription || af.description || af.jobDetails?.description) {
-        const afJd = clean(af.jobDescription || af.description || af.jobDetails?.description);
-        if (afJd) {
-          try { sessionStorage.setItem('applyflow_jd_text', afJd.slice(0, 4000)); } catch (_) {}
-          return afJd.slice(0, 4000);
-        }
-      }
-    }
-
-    // 1. Check explicit JD containers first (high confidence)
-    const explicitJdSelectors = [
-      '[data-automation-id="jobPostingDescription"]',
-      '.job-description',
-      '#job-description',
-      '.posting-description',
-      '.job-details',
-      '.job-summary',
-      '[class*="job-description" i]',
-      '[class*="jobDescription" i]',
-      '[id*="job-description" i]',
-      '[id*="jobDescription" i]'
-    ];
-
-    for (const sel of explicitJdSelectors) {
-      try {
-        const el = document.querySelector(sel);
-        if (el) {
-          const clone = el.cloneNode(true);
-          clone.querySelectorAll('script, style, button, input, select, textarea, form, #sqc-hud-container, #sqc-modal-overlay').forEach(n => n.remove());
-          const txt = (clone.innerText || clone.textContent || '').trim();
-          if (txt.length > 150) {
-            const sliced = txt.slice(0, 4000);
-            try { sessionStorage.setItem('applyflow_jd_text', sliced); } catch (_) {}
-            return sliced;
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 2. If explicit JD container was removed (e.g., navigated to Step 2/3/4 of application wizard),
-    // restore the cached JD text captured on Page 1 before falling back to generic <main>/<article>
-    try {
-      const savedJd = sessionStorage.getItem('applyflow_jd_text') || window.__SQC_PERSISTED_AF_SESSION?.jdText || '';
-      if (savedJd && savedJd.length > 150) {
-        return savedJd;
-      }
-    } catch (_) {}
-
-    // 3. Fallback generic containers (only when not on a form-only wizard sub-step)
-    const fallbackSelectors = ['#content .section', '.content .section', 'article', 'main'];
-    for (const sel of fallbackSelectors) {
-      try {
-        const el = document.querySelector(sel);
-        if (el) {
-          const clone = el.cloneNode(true);
-          clone.querySelectorAll('script, style, button, input, select, textarea, form, #sqc-hud-container, #sqc-modal-overlay').forEach(n => n.remove());
-          const txt = (clone.innerText || clone.textContent || '').trim();
-          if (txt.length > 200) {
-            const sliced = txt.slice(0, 4000);
-            try { sessionStorage.setItem('applyflow_jd_text', sliced); } catch (_) {}
-            return sliced;
-          }
-        }
-      } catch (_) {}
-    }
-
-    return '';
+    if (!window.SQCJobPosting) return '';
+    window.SQCJobPosting.refresh(document, {url:window.location.href}).then(changed => {
+      if(changed)window.dispatchEvent(new CustomEvent('sqc:posting-ready'));
+    }).catch(()=>{});
+    const result = window.SQCJobPosting.read(document, {
+      url: window.location.href,
+      context: window.__SQC_APPLYFLOW_CONTEXT,
+      storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null
+    });
+    window.__SQC_JOB_POSTING = result;
+    return result.text;
   }
 
   // Check if a form entry represents an open-ended narrative question (textareas, long prompts, qualitative questions)
@@ -4041,7 +3880,7 @@ TARGET JOB DETAILS:
 - Company: ${job.company || 'Employer'}
 - ATS Platform: ${job.ats_domain || 'Application Portal'}
 ${job.jd_salary?.has_jd_salary ? `- Posted Salary Budget: ${job.jd_salary.raw}` : ''}
-${jdText ? `\nJOB DESCRIPTION (EXCERPT):\n${jdText.slice(0, 2500)}` : ''}
+${jdText ? `\nCOMPLETE JOB DESCRIPTION:\n${jdText}` : ''}
     `.trim();
 
     const questionsList = targetQuestions.map((q, idx) => {

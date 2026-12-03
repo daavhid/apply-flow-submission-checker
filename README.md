@@ -216,3 +216,10 @@ When a submission is made, the extension dispatches a standardized JSON payload 
 
 - **Offline / Local Simulation:** If your backend server is not yet running, the extension safely stores all logs in Chrome Local Storage so no submission history is lost.
 - **Audit Mode vs Active Gate:** You can switch between *Active Gate* (blocks invalid submissions) and *Passive Audit* (logs in background without stopping the user) at any time from the popup or dashboard.
+
+
+### 1.6.32: complete posting context
+
+Job context now combines split description, requirements and benefits sections, or the matching JSON-LD JobPosting. Workable application pages can recover the complete posting from its public first-party API with credentials omitted. Extraction retains up to 120,000 characters, reports missing requirements or truncation, and caches only for the same posting identity. Requirements in the actual posting take precedence over stale stack hints. Candidate fields, application form answers and related-job cards are excluded.
+
+Run `npm test` for unit/regression coverage. Run `node tests/job-posting-browser-check.js` with Puppeteer/Chromium available to check split sections, structured data, wizard transitions and safe public ATS hydration. Existing authenticated assignment checks still control autofill and API access.

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Apply-Flow Quality Gatekeeper",
-  "version": "1.6.31",
-  "version_name": "1.6.31 - Reliable application context downloads",
+  "version": "1.6.32",
+  "version_name": "1.6.32 - Complete posting extraction and target stack detection",
   "description": "An Apply-Flow Subsidiary Suite \u2014 Real-time ATS form extractor, submission quality validator, live HUD, and duplicate prevention gatekeeper.",
   "permissions": [
     "storage",
@@ -52,6 +52,7 @@
         "options/doc-parser.js",
         "content/resume-context.js",
         "ai/form-state.js",
+        "content/job-posting.js",
         "content/extractor.js",
         "content/validator.js",
         "content/hud.js",

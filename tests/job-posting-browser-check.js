@@ -1,0 +1,26 @@
+/* Run with Chromium/Puppeteer available; no applications are submitted. */
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+async function check(page,{realHtml}={}){
+ const source=fs.readFileSync(path.join(__dirname,'../content/job-posting.js'),'utf8');
+ await page.setRequestInterception(true);page.on('request',r=>r.abort());
+ const checks=[];
+ async function fixture(html){await page.setContent(html);await page.addScriptTag({content:source});}
+ const url='https://apply.workable.com/terabase-energy/j/7CA9F2F7F8/';
+ if(realHtml){await fixture(realHtml);const r=await page.evaluate(url=>SQCJobPosting.read(document,{url}),url);assert.match(r.text,/Expert proficiency in Python/);assert.match(r.text,/Django/);assert.match(r.text,/PostGIS/);assert.ok(r.sections.requirements&&r.sections.benefits);assert.ok(r.text.length>9000);assert.ok(['posting_sections','structured_job_posting'].includes(r.source));checks.push('live Workable HTML includes description, requirements and benefits');}
+ await fixture(`<main><section data-ui="job-description"><h2>Responsibilities</h2><p>${'Build reliable enterprise services. '.repeat(180)}</p></section><section data-ui="job-requirements"><h2>Requirements</h2><p>Expert proficiency in Python and Django. PostgreSQL required.</p></section><section data-ui="job-benefits"><h2>Benefits</h2><p>Health coverage.</p></section><form><input value="private-candidate@example.test"><textarea>SECRET CANDIDATE ANSWER</textarea></form><aside class="related-jobs">C# .NET Developer</aside></main>`);
+ let result=await page.evaluate(url=>{const cache=new Map(),storage={getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v)};window.testStorage=storage;return SQCJobPosting.read(document,{url,storage,context:{jobUrl:url,jobDescription:'Responsibilities\n'+'.NET default '.repeat(30)}})},url);
+ assert.match(result.text,/Python and Django/);assert.ok(result.text.length>4000);assert.doesNotMatch(result.text,/SECRET|private-candidate|\.NET/);checks.push('all split sections survive beyond old 4k limit without forms or related jobs');
+ result=await page.evaluate(url=>{document.body.innerHTML='<form>Application step 2</form>';return SQCJobPosting.read(document,{url:url+'application/',storage:window.testStorage});},url);assert.match(result.text,/Python and Django/);assert.equal(result.source,'posting_cache');checks.push('same posting application wizard recovers full text');
+ result=await page.evaluate(url=>SQCJobPosting.read(document,{url:url.replace('7CA9F2F7F8','OTHER'),storage:window.testStorage}),url);assert.equal(result.text,'');checks.push('SPA requisition changes cannot reuse previous JD');
+ const jobs={'@graph':[{'@type':'JobPosting',url:url.replace('7CA9F2F7F8','OTHER'),description:'Unrelated .NET posting '.repeat(30)},{'@type':'JobPosting',url,title:'Python Engineer',hiringOrganization:{name:'Example'},description:'<h2>Responsibilities</h2><p>'+('Build services. '.repeat(30))+'</p>',qualifications:'<h2>Requirements</h2><p>Python and Django required.</p>'}]};
+ await fixture('<script type="application/ld+json">'+JSON.stringify(jobs)+'</script>');
+ result=await page.evaluate(url=>SQCJobPosting.read(document,{url}),url);assert.match(result.text,/Python and Django/);assert.doesNotMatch(result.text,/Unrelated/);assert.equal(result.title,'Python Engineer');checks.push('matching JSON-LD JobPosting graph excludes other openings');
+ await fixture('<main><h1>Application</h1><form>Upload your resume</form></main>');
+ result=await page.evaluate(async url=>{let called;const changed=await SQCJobPosting.refresh(document,{url:url+'application/?profile_id=SECRET',fetch:async(endpoint,options)=>{called={endpoint,credentials:options.credentials};return {ok:true,headers:new Headers({'content-type':'application/json'}),text:async()=>JSON.stringify({shortcode:'7CA9F2F7F8',title:'Software Engineering Manager',description:'<p>Responsibilities: '+('Build manufacturing workflows. '.repeat(30))+'</p>',requirements:'<p>Expert proficiency in Python and Django.</p>',benefits:'<p>Health coverage</p>'})};}});return {changed,called,extraction:SQCJobPosting.read(document,{url})}},url);
+ assert.equal(result.changed,true);assert.match(result.extraction.text,/Python and Django/);assert.equal(result.extraction.source,'public_ats_api');assert.equal(result.called.credentials,'omit');assert.doesNotMatch(result.called.endpoint,/SECRET|profile_id/);checks.push('direct application links recover first-party ATS requirements without credentials or tracking');
+ const denied=await page.evaluate(()=>SQCJobPosting.refresh(document,{url:'https://attacker.test/j/7CA9F2F7F8/',fetch:()=>{throw Error('must never fetch')}}));assert.equal(denied,false);checks.push('arbitrary hosts cannot trigger ATS fetch');
+ return checks;
+}
+module.exports={check};
+if(require.main===module){(async()=>{const puppeteer=require(process.env.PUPPETEER_MODULE||'puppeteer');const b=await puppeteer.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});try{console.log(JSON.stringify(await check(await b.newPage(),{realHtml:process.argv[2]?fs.readFileSync(process.argv[2],'utf8'):null})));}finally{await b.close()}})().catch(e=>{console.error(e.message);process.exitCode=1;});}
