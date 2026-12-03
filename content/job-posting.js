@@ -54,13 +54,16 @@
       add([p.description,p.responsibilities,p.requirements,p.qualifications,p.skills,p.experienceRequirements,p.benefits].filter(v=>typeof v==='string'||Array.isArray(v)).map(v=>htmlText(doc,Array.isArray(v)?v.join('\n'):v)).join('\n\n'),'structured_job_posting',{title:normalize(p.title),company:normalize(p.hiringOrganization?.name)});
     }
     const selectors = '[data-automation-id="jobPostingDescription"], [data-ui="job-description"], [data-ui="job-requirements"], [data-ui="job-benefits"], [data-ui="job-overview"], [data-ui="job-details"], [data-testid="job-description"], [data-qa="job-description"], [itemprop="description"], .job-description, #job-description, .posting-description, .section-description, .section-qualifications, [class*="jobDescription"], [id*="jobDescription"], [class*="job-description"], [id*="job-description"], [class*="job-requirements"], [class*="job-benefits"], [data-qa="job-description-section"]';
-    const nodes=Array.from(doc.querySelectorAll(selectors)).filter(n=>!n.closest('form,nav,footer,[hidden],[aria-hidden="true"]'));
+    const nodes=Array.from(doc.querySelectorAll(selectors)).filter(n=>!n.closest('form,nav,footer,[hidden],[aria-hidden="true"],[data-ui*="related"],[class*="related-jobs"],[class*="recommended-jobs"]'));
     const roots=nodes.filter(n=>!nodes.some(other=>other!==n&&other.contains(n)));
+    const descriptions=roots.filter(n=>n.matches('[data-ui="job-description"], [data-automation-id="jobPostingDescription"], .job-description, #job-description, .posting-description, [itemprop="description"]'));
+    const ambiguous=new Set(descriptions.map(contentText)).size>1;
     const unique=[];
     for(const n of roots) { const text=contentText(n);if(text&&!unique.some(t=>t.includes(text)))unique.push(text); }
-    add(unique.join('\n\n'),'posting_sections');
+    if(!ambiguous)add(unique.join('\n\n'),'posting_sections');
     // A semantic article often includes description AND requirements, while .job-description contains only the first.
     for(const n of doc.querySelectorAll('main, article, [role="main"], #content')) {
+      if(ambiguous)break; // A job-list page is not a single posting.
       if(n.closest('form'))continue;
       const text=contentText(n);
       if(sections(text).requirements && sections(text).responsibilities) add(text,'posting_body');
