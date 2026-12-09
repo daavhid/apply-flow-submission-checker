@@ -1366,3 +1366,18 @@ test('HTML or malformed JSON is still rejected without accepting unverified cont
  const result=await f.service.handle({type:'GET_CONFIG'},f.sender(1));assert.equal(result.integration.state,'INVALID_RESPONSE');
  assert.equal(result.settings.verifiedContext,null);assert.match(result.integration.message,/invalid JSON response/);
 });
+
+test('final company preflight bypasses cached context and blocks a newly applied or ineligible company',async()=>{
+ const f=fixture();
+ await f.service.handle({type:'GET_CONFIG'},f.sender(1));
+ const before=f.calls.filter(c=>c.url.endsWith('/api/sqc/application-context')).length;
+ const allowed=await f.service.handle({type:'CHECK_COMPANY_APPLICATION'},f.sender(1));
+ assert.equal(allowed.success,true);assert.equal(allowed.can_apply,true);
+ assert.equal(f.calls.filter(c=>c.url.endsWith('/api/sqc/application-context')).length,before+1);
+ f.mutate(c=>({...c,status:'APPLIED'}));
+ const applied=await f.service.handle({type:'CHECK_COMPANY_APPLICATION'},f.sender(1));
+ assert.equal(applied.can_apply,false);assert.match(applied.message,/already submitted/);
+ f.intercept(async url=>url.endsWith('/api/sqc/application-context')?{status:409,ok:false,async json(){return {success:false,error:{code:'COMPANY_APPLICATION_COOLDOWN',message:'This profile applied to this company within the last 30 days.'}};}}:null);
+ const cooldown=await f.service.handle({type:'CHECK_COMPANY_APPLICATION'},f.sender(1));
+ assert.equal(cooldown.success,false);assert.equal(cooldown.can_apply,false);assert.match(cooldown.message,/30 days/);
+});
