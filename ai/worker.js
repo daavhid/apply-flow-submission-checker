@@ -1,5 +1,5 @@
 'use strict';
-importScripts(...['config.js','diagnostics.js','questions.js','context-answers.js','client.js','resume-files.js','resume.js','defaults.js','batch.js','form-service.js'].map(file=>chrome.runtime.getURL('ai/'+file)));
+importScripts(...['config.js','diagnostics.js','chat-context.js','questions.js','context-answers.js','client.js','resume-files.js','resume.js','defaults.js','batch.js','form-service.js'].map(file=>chrome.runtime.getURL('ai/'+file)));
 const requests=new Map();
 const forms=SQCQAForms.create(chrome);
 chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
@@ -51,12 +51,14 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(request?.id===message.requestId) request.controller.abort();
     reply({success:true});return;
   }
-  if(message.type!=='QA_ANSWER') return;
+  if(!['QA_ANSWER','QA_CHAT'].includes(message.type)) return;
   const work=async()=>{
     if(requests.has(key)) return {success:false,error:'A request is already running. Stop it before sending again.'};
     if(typeof message.requestId!=='string' || !message.requestId || message.requestId.length>128) return {success:false,error:'Invalid request ID.'};
     if(message.environment!==undefined && !['deployed','local'].includes(message.environment)) return {success:false,error:'Choose the deployed or local server.'};
-    const questions=SQCQAQuestions.validate(message.questions);
+    const chat=message.type==='QA_CHAT'?SQCChatContext.prepare(message.message,message.history):null;
+    if(chat&&!scope)throw new Error('Open AI chat in the connected ApplyFlow workspace.');
+    const questions=SQCQAQuestions.validate(chat?[{id:'chat_reply',question:chat.question,type:'textarea'}]:message.questions);
 
     const request={id:message.requestId,environment,controller:new AbortController()};
     requests.set(key,request);
@@ -72,9 +74,9 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       let batchIndex=0;
       const answerBatch=async items=>{
         if(!scope)return SQCQuestionClient.answer({config:{...SQC_AI_CONFIG,...requestConfig},items,signal:request.controller.signal,resume:snapshot,defaults:answerDefaults?{source:answerDefaults.source,text:answerDefaults.text}:undefined});
-        const local=new Map(items.map(q=>[q.id,SQCQuestionClient.defaultAnswer(q,answerDefaults)||globalThis.SQCQAContextAnswers?.answer(q,snapshot,answerDefaults)]).filter(([,answer])=>answer));
+        const local=new Map((chat?[]:items.map(q=>[q.id,SQCQuestionClient.defaultAnswer(q,answerDefaults)||globalThis.SQCQAContextAnswers?.answer(q,snapshot,answerDefaults)])).filter(([,answer])=>answer));
         const pending=items.filter(q=>!local.has(q.id));
-        const generated=pending.length?await scope.answer(pending,{requestId:message.requestId+'_'+(++batchIndex),signal:request.controller.signal}):[];
+        const generated=pending.length?await scope.answer(pending,{requestId:message.requestId+'_'+(++batchIndex),signal:request.controller.signal,...(chat?{customInstructions:chat.instructions}:{})}):[];
         return SQCQuestionClient.normalize({answers:[...local.values(),...generated]},items);
       };
       generationStage='request';const answers=await SQCQABatch.run({questions,concurrency:scope?1:2,signal:request.controller.signal,answer:answerBatch,onProgress:progress=>{
@@ -83,7 +85,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       generationStage='context_validation';await resumeService.assertCurrent(snapshot);
       await defaults.assertCurrent(answerDefaults,snapshot.version);
       request.controller.signal.throwIfAborted();
-      return {success:true,requestId:message.requestId,answers};
+      return {success:true,requestId:message.requestId,answers,...(chat?{reply:answers[0]?.needsInput?answers[0].reason:answers[0]?.answer,resumeVersion:snapshot.version}:{})};
     } catch(error) {
       error.state=timedOut?'TIMEOUT':request.invalidated?'VERSION_MISMATCH':request.controller.signal.aborted?'CANCELLED':error.state;
       return {success:false,requestId:message.requestId,debug:SQCQADiagnostics.from(error,{requestId:message.requestId,stage:generationStage,extensionVersion:chrome.runtime.getManifest?.().version,questionCount:questions.length}),error:request.invalidated?'The resume or answer defaults changed. Request fresh answers.':request.controller.signal.aborted ? timedOut?'Answer generation timed out. Try again.':'Request stopped.':error.message || 'Could not reach the internal AI API.'};

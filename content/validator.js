@@ -99,6 +99,7 @@ window.JobFormValidator = (function () {
   function validate(data, activeProfile, settings = {}) {
     const errors = [];
     const warnings = [];
+    for (const message of data?.jd_extraction?.warnings || []) warnings.push({rule:'JOB_DESCRIPTION_INCOMPLETE',message,severity:'warning',category:'Job context'});
     const fieldErrorMap = new Map();
 
     // Authentication and assignment checks precede portal success messages and audit-mode rules.

@@ -1333,3 +1333,36 @@ test('asynchronous provider failures display the actual generation error',async(
  });
  await assert.rejects(f.service.handle(message,f.sender(1)),e=>e.state==='GENERATION_FAILED'&&e.message.includes('Provider is temporarily unavailable'));
 });
+
+test('context body timeout after HTTP 200 remains a timeout rather than a missing JSON route',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const f=fixture();
+ f.intercept((url,options)=>{if(url.endsWith('/application-context'))return {status:200,ok:true,async json(){
+  const body=new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(Object.assign(new Error('The operation was aborted.'),{name:'AbortError'})),{once:true}));
+  queueMicrotask(()=>t.mock.timers.tick(30001));return body;
+ }};});
+ const result=await f.service.handle({type:'GET_CONFIG'},f.sender(1));
+ assert.equal(result.integration.state,'TIMEOUT');assert.equal(result.integration.httpStatus,200);
+ assert.equal(result.integration.path,'/api/sqc/application-context');assert.match(result.integration.message,/downloading the response/);
+ assert.doesNotMatch(result.integration.message,/route.*deployed|without a JSON/);
+ assert.equal(f.chrome.storage.session.data.sqcAuth.applier.id,'applier-1');
+});
+test('valid application context can finish downloading after the former ten second limit',async t=>{
+ const f=fixture();let context;f.mutate(c=>{context=c;return c});await f.service.handle({type:'GET_CONFIG'},f.sender(1));
+ t.mock.timers.enable({apis:['setTimeout']});f.advance(31000);
+ f.intercept((url,options)=>{if(url.endsWith('/application-context'))return {status:200,ok:true,async json(){
+  t.mock.timers.tick(10001);assert.equal(options.signal.aborted,false);return {success:true,contractVersion:2,context};
+ }};});
+ const result=await f.service.handle({type:'GET_CONFIG',force:true},f.sender(1));assert.equal(result.integration.state,'VERIFIED');
+});
+test('interrupted HTTP 200 context body is a connection error with session retained',async()=>{
+ const f=fixture();f.intercept(url=>url.endsWith('/application-context')?{status:200,ok:true,async json(){throw new TypeError('terminated')}}:undefined);
+ const result=await f.service.handle({type:'GET_CONFIG'},f.sender(1));assert.equal(result.integration.state,'UNAVAILABLE');
+ assert.equal(result.integration.httpStatus,200);assert.match(result.integration.message,/interrupted after HTTP 200/);
+ assert.equal(f.chrome.storage.session.data.sqcAuth.applier.id,'applier-1');
+});
+test('HTML or malformed JSON is still rejected without accepting unverified context',async()=>{
+ const f=fixture();f.intercept(url=>url.endsWith('/application-context')?{status:200,ok:true,async json(){throw new SyntaxError('Unexpected token <')}}:undefined);
+ const result=await f.service.handle({type:'GET_CONFIG'},f.sender(1));assert.equal(result.integration.state,'INVALID_RESPONSE');
+ assert.equal(result.settings.verifiedContext,null);assert.match(result.integration.message,/invalid JSON response/);
+});

@@ -60,7 +60,7 @@ function worker(scope){
     storage:{local:{setAccessLevel(){}},session:{setAccessLevel(){},async remove(){}}},
     sidePanel:{async setPanelBehavior(options){panelBehaviors.push(options);}},
     tabs:{create(){assert.fail('Q&A must not open a browser tab');},update(){assert.fail('Q&A must not change the active tab');}}};
-  const context=vm.createContext({chrome,AbortController,SQCQADiagnostics:require('../ai/diagnostics'),SQCQADefaults:{create:()=>({snapshot:async()=>null,assertCurrent:async()=>{}})},SQCQAQuestions:questionPolicy,SQCQABatch:batch,SQCQAForms:require('../ai/form-service'),SQCQAResume:{create:()=>({snapshot:async()=>({text:'A sufficiently detailed test resume for answering questions.',version:'1'}),assertCurrent:async()=>{}})},setTimeout,clearTimeout,Map,importScripts(){},SQC_AI_CONFIG:{...config,localEndpoint:'http://localhost:5000/api/ai/chat',timeoutMs:1000},SQCQuestionClient:client,SQCIntegrated:scope?{forWindow:()=>scope}:undefined});
+  const context=vm.createContext({chrome,AbortController,SQCQADiagnostics:require('../ai/diagnostics'),SQCQADefaults:{create:()=>({snapshot:async()=>null,assertCurrent:async()=>{}})},SQCQAQuestions:questionPolicy,SQCQABatch:batch,SQCQAForms:require('../ai/form-service'),SQCQAResume:{create:()=>({snapshot:async()=>({text:'A sufficiently detailed test resume for answering questions.',version:'1'}),assertCurrent:async()=>{}})},setTimeout,clearTimeout,Map,importScripts(){},SQC_AI_CONFIG:{...config,localEndpoint:'http://localhost:5000/api/ai/chat',timeoutMs:1000},SQCChatContext:require('../ai/chat-context'),SQCQuestionClient:client,SQCIntegrated:scope?{forWindow:()=>scope}:undefined});
   vm.runInContext(fs.readFileSync('ai/worker.js','utf8'),context);
   return {listeners,context,chrome,panelBehaviors,resumes:vm.runInContext('resumes',context)};
 }
@@ -185,4 +185,12 @@ test('integrated sidebar queues every question batch instead of colliding with t
  const w=worker(scope),questions=Array.from({length:25},(_,i)=>({id:'q'+i,question:'Question '+i,type:'text'}));
  const result=await new Promise(resolve=>w.listeners.message({type:'QA_ANSWER',requestId:'integrated-batches',questions},{id:'test',url:'chrome-extension://test/ai/app.html'},resolve));
  assert.equal(result.success,true);assert.equal(peak,1);assert.equal(seen.length,3);assert.equal(result.answers.length,25);assert.ok(result.answers.every(a=>a.answer==='Verified answer'));
+});
+
+test('AI chat generates a new question and carries follow-up context through the managed resume route',async()=>{
+ let received;
+ const scope={snapshot:async()=>({ready:true,version:'resume-one'}),assertCurrent:async()=>{},answer:async(items,options)=>{received={items,options};return items.map(q=>({...q,answer:'At Example I built the documented Python pipeline.',status:'ANSWERED'}));}};
+ const w=worker(scope),history=[{role:'user',content:'Describe my Python project'},{role:'assistant',content:'At Example I built a Python pipeline.'}];
+ const result=await new Promise(resolve=>w.listeners.message({type:'QA_CHAT',requestId:'new-chat-question',message:'Explain the technical trade-off',history},{id:'test',url:'chrome-extension://test/ai/app.html'},resolve));
+ assert.equal(result.success,true);assert.ok(result.reply.includes('Python pipeline'));assert.equal(result.resumeVersion,'resume-one');assert.equal(received.items.length,1);assert.equal(received.items[0].question,'Explain the technical trade-off');assert.ok(received.options.customInstructions.includes('Describe my Python project'));assert.ok(received.options.customInstructions.includes('Do not invent projects'));
 });

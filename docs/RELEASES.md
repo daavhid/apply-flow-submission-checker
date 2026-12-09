@@ -1,3 +1,7 @@
+## 1.6.30 — AI answer chat
+
+Full SQC adds an AI chat tab for completely new questions, resume-grounded project answers, and follow-up refinements. Conversations clear when the candidate, job or resume changes; Stop cancels an active request. Replies can be copied for review and are never automatically submitted. Uses the authenticated, asynchronous screening API without exposing provider keys.
+
 # Release variants and branch workflow
 
 Full SQC 1.6.31 / standalone Q&A 2.12.1 request plausible educational technical drafts using resume roles/technologies, including inferred checkbox selections and conservative experience estimates. Shared generation instructions require draft=true and an assumptions reason while preserving factual identity, dates, employers and legal declarations. ApplyFlow still owns the integrated provider prompt and output schema; it must permit drafts and pass the metadata through. Tests check prompt delivery and numeric/multiple-choice draft preservation.

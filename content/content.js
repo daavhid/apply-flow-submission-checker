@@ -21,6 +21,9 @@ window.SubmissionCheckerCore = (function () {
   let lastCapturedSignature = '';
   const capturedFormStates=new Set();
   let isCapturingScreenshot = false;
+  window.addEventListener('sqc:posting-ready', () => {
+    if (hasVerifiedContext()) runExtractionAndValidation();
+  });
 
   function hasVerifiedContext() {
     return window.SQCContextPolicy?.ready(currentSettings, window.location.href) === true;
@@ -813,9 +816,7 @@ window.SubmissionCheckerCore = (function () {
                 if (ps.jdSalary && ps.jdSalary.has_jd_salary && !sessionStorage.getItem('applyflow_jd_salary')) {
                   sessionStorage.setItem('applyflow_jd_salary', JSON.stringify(ps.jdSalary));
                 }
-                if (ps.jdText && !sessionStorage.getItem('applyflow_jd_text')) {
-                  sessionStorage.setItem('applyflow_jd_text', ps.jdText);
-                }
+
                 if (Array.isArray(ps.screenshots) && ps.screenshots.length > 0) {
                   sessionScreenshots = ps.screenshots;
                 }
@@ -877,7 +878,7 @@ window.SubmissionCheckerCore = (function () {
       const reqId = currentExtractedData?.req_id || sessionStorage.getItem('applyflow_req_id') || '';
       const origUrl = sessionStorage.getItem('applyflow_original_job_url') || currentExtractedData?.job_url || window.location.href;
       const jdSalary = currentExtractedData?.jd_salary || null;
-      const jdText = currentExtractedData?.jd_text || sessionStorage.getItem('applyflow_jd_text') || '';
+      const jdText = window.JobFormExtractor?.extractJdFullText() || '';
 
       let savedFormState = null;
       if (currentExtractedData) {
@@ -1278,7 +1279,7 @@ window.SubmissionCheckerCore = (function () {
             company: currentExtractedData?.company || sessionStorage.getItem('applyflow_company') || '',
             reqId: currentExtractedData?.req_id || sessionStorage.getItem('applyflow_req_id') || '',
             jdSalary: currentExtractedData?.jd_salary || null,
-            jdText: currentExtractedData?.jd_text || sessionStorage.getItem('applyflow_jd_text') || '',
+            jdText: window.JobFormExtractor?.extractJdFullText() || '',
             sourceUrl: sessionStorage.getItem('applyflow_original_job_url') || currentExtractedData?.job_url || window.location.href,
             timestamp: Date.now()
           }

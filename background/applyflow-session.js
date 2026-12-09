@@ -45,6 +45,7 @@
     }
     async function request(apiOrigin, path, method = 'GET', body, csrfToken, options = {}) {
       const controller = new AbortController();
+      let responseStatus;
       const timer = setTimeout(() => controller.abort(), options.timeoutMs || 10000);
       const abort = () => controller.abort();
       options.signal?.addEventListener('abort', abort, {once:true});
@@ -57,6 +58,7 @@
             ...(csrfToken ? { 'X-SQC-CSRF': csrfToken } : {}) },
           ...(body ? { body: JSON.stringify(body) } : {})
         });
+        responseStatus = res.status;
         if (res.status === 401) {
           if(!['/api/sqc/session','/api/sqc/login'].includes(path))throw failure('REQUEST_UNAUTHORIZED',`ApplyFlow rejected this request (HTTP 401 at ${path}). Your account session is checked separately.`,{status:401,path});
           await clear(true); // Expired authorization must not erase bound recovery IDs.
@@ -68,8 +70,14 @@
         if (res.status === 403) throw failure('FORBIDDEN', `ApplyFlow denied access (HTTP 403 at ${path}). Check your session or assignment permissions.`, {status:403,path});
         let data;
         try { data = await res.json(); }
-        catch (_) { throw failure([404,405].includes(res.status)?'HTTP_ROUTE_MISSING':'INVALID_RESPONSE',
-          `ApplyFlow returned HTTP ${res.status} at ${path} without a JSON API response. Check that this route is deployed.`,{status:res.status,path}); }
+        catch (error) {
+          // Headers can arrive before a slow or interrupted response body. An
+          // aborted body is a transport failure, not evidence of a missing route.
+          if (controller.signal.aborted || options.signal?.aborted || error?.name === 'AbortError') throw error;
+          if (error?.name !== 'SyntaxError') throw error;
+          throw failure([404,405].includes(res.status)?'HTTP_ROUTE_MISSING':'INVALID_RESPONSE',
+            `ApplyFlow returned HTTP ${res.status} at ${path} with an invalid JSON response. Check the server response or network proxy.`,{status:res.status,path});
+        }
         if (!data || typeof data !== 'object' || Array.isArray(data)) throw failure('INVALID_RESPONSE',`ApplyFlow returned an invalid JSON object at ${path}.`,{status:res.status,path});
         if (res.status === 409) {
           const detail=data.error&&typeof data.error==='object'?data.error:data;
@@ -94,8 +102,9 @@
         responseMetadata.set(data,{status:res.status,path});return data;
       } catch (error) {
         if (error.state) throw error;
-        if (options.signal?.aborted) throw failure('CANCELLED', 'Answer generation was stopped.');
-        if (controller.signal.aborted) throw failure('TIMEOUT', 'The request timed out. Please try again.');
+        if (options.signal?.aborted) throw failure('CANCELLED', 'Answer generation was stopped.',{status:responseStatus,path});
+        if (controller.signal.aborted) throw failure('TIMEOUT', `ApplyFlow timed out while ${responseStatus ? 'downloading the response from' : 'waiting for'} ${path}. Please try again.`,{status:responseStatus,path});
+        if (responseStatus !== undefined) throw failure('UNAVAILABLE', `The ApplyFlow response at ${path} was interrupted after HTTP ${responseStatus}. Please try again.`,{status:responseStatus,path});
         throw failure('UNAVAILABLE', `SQC could not reach ${apiOrigin}${path}. No HTTP response was received. Check the saved endpoint, network, and server access policy.`,{path});
       } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); }
     }
@@ -268,7 +277,7 @@
           binding && !Object.keys(explicit).length ? {previousApplicationSessionId:binding.applicationSessionId} : {}), ...requested };
       const stamp = revision;
       let data;
-      try{data=await request(auth.apiOrigin, '/api/sqc/application-context', 'POST', body, auth.csrfToken);}
+      try{data=await request(auth.apiOrigin, '/api/sqc/application-context', 'POST', body, auth.csrfToken, {timeoutMs:30000});}
       catch(error){error.verificationRequest={tabId:tab.id,page:pageIdentity(url),applicationSessionId:body.applicationSessionId||null,jobId:body.jobId||null,profileId:body.profileId||null,previousApplicationSessionId:body.previousApplicationSessionId||null};throw error;}
       let c = data.context;
       if(c?.resume&&preferredFormat==='pdf'){
@@ -505,6 +514,7 @@
       return { success: true, settings, activeProfile: profile, profiles: overviewProfiles, integration,
         applyFlowContext: context ? { jobId: context.job.id, jobTitle: context.job.title, company: context.job.company,
           baseSalaryRange:context.job.baseSalaryRange||context.job.salaryRange||context.job.compensation?.baseSalary,
+          jobUrl: context.job.url, jobVersion: context.job.version, jobDescription: context.job.jobDescription || '', targetStack: context.job.targetStack || '', techStacks: context.job.techStacks || [],
           duplicate:policy.duplicate(context),duplicateCheckStatus:context.duplicateCheck?.status||'UNKNOWN',
           currentStatus: context.status, applier: auth.applier, profileName: profile.fullName } : null };
     }

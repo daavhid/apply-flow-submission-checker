@@ -110,3 +110,8 @@ test('the already-applied action exists only for a backend-confirmed duplicate a
   assert.equal((await f.scope.panel()).duplicateAcknowledged,true);
   assert.equal(f.calls.some(c=>['LOG_SUBMISSION','APPLYFLOW_WEBHOOK'].includes(c.message.type)),false);
 });
+
+test('chat follow-up instructions stay bound to the verified job and resume request',async()=>{
+ const f=fixture();await f.scope.answer([{id:'chat_reply',question:'Explain the trade-off',type:'textarea'}],{requestId:'chat-followup-123',signal:new AbortController().signal,customInstructions:'Previous user question: Describe the Atlas project.'});
+ const request=f.calls.find(c=>c.message.type==='SQC_ANSWER_QUESTIONS');assert.equal(request.message.context.profileId,'p1');assert.equal(request.message.context.resumeId,'r1');assert.equal(request.message.customInstructions,'Previous user question: Describe the Atlas project.');
+});
