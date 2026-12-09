@@ -1510,7 +1510,7 @@
 }
 
 /* ==========================================================================
-   Portal Interaction Lock Barrier for Already-Applied Jobs
+   Already-applied notice
    ========================================================================== */
 #sqc-portal-lock-banner {
   position: sticky;
@@ -1518,10 +1518,7 @@
   left: 0;
   right: 0;
   z-index: 2147483640;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  pointer-events: none;
   padding: 12px 20px;
   background: linear-gradient(135deg, rgba(26, 20, 10, 0.96), rgba(38, 28, 12, 0.96));
   backdrop-filter: blur(14px);
@@ -1539,32 +1536,6 @@
   to { transform: translateY(0); opacity: 1; }
 }
 
-.sqc-lock-banner-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-width: 0;
-}
-
-.sqc-lock-banner-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(245, 158, 11, 0.2);
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.sqc-lock-banner-body {
-  flex: 1;
-  min-width: 0;
-}
-
 .sqc-lock-banner-title {
   font-size: 13.5px;
   font-weight: 700;
@@ -1577,41 +1548,6 @@
   color: #e2e8f0;
   margin-top: 2px;
   line-height: 1.4;
-}
-
-.sqc-lock-banner-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.sqc-lock-unlock-btn {
-  background: rgba(255, 255, 255, 0.08);
-  color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  padding: 6px 14px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-
-.sqc-lock-unlock-btn:hover {
-  background: rgba(245, 158, 11, 0.25);
-  border-color: rgba(245, 158, 11, 0.6);
-  color: #fef08a;
-  transform: translateY(-1px);
-}
-
-[data-sqc-locked="1"] {
-  pointer-events: none !important;
-  opacity: 0.55 !important;
-  cursor: not-allowed !important;
-  user-select: none !important;
-  filter: grayscale(0.65);
 }
 
 /* Authentication belongs to the extension workspace; the portal HUD provides a handoff. */

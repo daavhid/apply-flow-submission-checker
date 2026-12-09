@@ -2136,6 +2136,8 @@ window.JobFormExtractor = (function () {
 
     // 1. SCAN ALL INPUTS (Text, Email, Tel, Number, Radio, Checkbox, File)
     const inputs = queryAllDeep('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"])');
+    const checkboxes = inputs.filter(input => input.type === 'checkbox' && !input.matches(':disabled'));
+    const checkboxGroupSelector = 'fieldset, [role="group"], .jv-form-field, .form-group, .application-question';
     inputs.forEach(input => {
       if (input.closest('#sqc-hud-container, #sqc-modal-overlay, .sqc-root')) return;
       if (processedElements.has(input)) return;
@@ -2190,11 +2192,34 @@ window.JobFormExtractor = (function () {
 
       // --- C. CHECKBOXES ---
       if (type === 'checkbox') {
+        if (input.matches(':disabled')) return;
         const label = getElementLabel(input);
 
         if (!label || isCodeOrJunk(label) || isJunkOrPhantomField(label, input)) {
           const isVisible = input.offsetParent !== null || Boolean(input.closest('label'));
           if (!isVisible && !input.checked) return;
+        }
+
+        const group = input.closest(checkboxGroupSelector);
+        const peers = checkboxes.filter(option => option.form === input.form &&
+          option.getRootNode() === input.getRootNode() && option.closest(checkboxGroupSelector) === group);
+        const namedOptions = input.name ? peers.filter(option => option.name === input.name) : [];
+        const groupLabel = group?.querySelector(':scope > legend, :scope > .jv-form-field-label, :scope > .control-label');
+        const groupRequired = group && isFieldRequired(group, groupLabel?.textContent);
+        const checkboxOnlyGroup = group && !group.querySelector('input:not([type="hidden"]):not([type="checkbox"]), select, textarea');
+        const groupOptions = namedOptions.length > 1 ? namedOptions
+          : checkboxOnlyGroup && groupRequired && peers.length > 1 ? peers : [];
+        if (groupOptions.length && groupOptions.includes(input)) {
+          groupOptions.forEach(option => processedElements.add(option));
+          const question = getCleanNodeText(groupLabel) || getRadioGroupQuestion(groupOptions);
+          const optionLabel = option => clean(getRadioOptionLabel(option) || option.value);
+          const selected = groupOptions.filter(option => option.checked);
+          const required = Boolean(groupRequired || groupOptions.some(option => isFieldRequired(option, getElementLabel(option))));
+          const entry = { label: question, type: 'checkbox-group', value: selected.map(optionLabel).join(', '),
+            required, is_required: required, element: checkboxOnlyGroup ? group : selected[0] || input, options: groupOptions.map(optionLabel) };
+          allFormEntries.push(entry);
+          elementRefs.questions.push(entry);
+          return;
         }
 
         processedElements.add(input);

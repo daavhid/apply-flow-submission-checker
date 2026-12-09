@@ -34,7 +34,7 @@ async function runExperienceSmoke(){
   let prevented=0;d.addEventListener('click',event=>{const intent=w.SQCSubmitIntent.inspect(event.target);if(intent==='final'||intent==='step'){prevented++;event.preventDefault();event.stopImmediatePropagation();}},true);
   for(let pass=0;pass<4;pass++){
     w.SubmissionHUD.updateFieldHighlights(errors);
-    check(!d.querySelector('.sqc-field-error, .sqc-field-warning'),'Sidebar validation left intrusive portal marks');
+    check(trigger.classList.contains('sqc-field-error')&&!clipped.classList.contains('sqc-field-error'),'Validation did not highlight the visible dropdown alone');
     check(w.getComputedStyle(clipped).position==='absolute','Validation changed hidden dropdown input positioning');
     trigger.click();w.SubmissionHUD.updateFieldHighlights(errors);
     check(trigger.getAttribute('aria-expanded')==='true'&&!d.getElementById('dropdown-options').hidden,'Validation closed the editable dropdown');
@@ -49,5 +49,12 @@ async function runExperienceSmoke(){
   let validation=w.JobFormValidator.validate({logged_in_account:{},_elements:{questions:[{label:'Country',value:country.value,required:true,element:country}]}},profile,settings);check(validation.errors.some(error=>error.rule==='REQUIRED_FIELD_EMPTY'&&error.message.includes('Country')),'Missing Country was absent from sidebar validation');
   country.value='US';validation=w.JobFormValidator.validate({logged_in_account:{},_elements:{questions:[{label:'Country',value:'United States',required:true,element:country}]}},profile,settings);check(!validation.errors.some(error=>error.rule==='REQUIRED_FIELD_EMPTY'&&error.message.includes('Country')),'Country error did not clear after selection');
   motivation.setAttribute('aria-invalid','true');validation=w.JobFormValidator.validate({logged_in_account:{},_elements:{questions:[{label:'Why this role?',value:motivation.value,element:motivation}]}},profile,settings);check(validation.errors.some(error=>error.rule==='PORTAL_FIELD_ERROR'),'Employer field errors were not exposed to the sidebar');
+  const jobs=d.createElement('fieldset');
+  jobs.innerHTML='<legend>Which position are you applying for? (Required)</legend><label><input type="checkbox" name="positions" required>Engineer</label><label><input type="checkbox" name="positions" required>Designer</label>';
+  restoreFields.append(jobs);
+  const requiredJobs=()=>w.JobFormValidator.validate(w.JobFormExtractor.extractAllFields(),profile,settings).errors.filter(error=>error.rule==='REQUIRED_FIELD_EMPTY'&&error.message.includes('Which position'));
+  check(requiredJobs().length===1,'An unanswered checkbox group did not produce exactly one issue');
+  jobs.querySelector('input').checked=true;
+  check(requiredJobs().length===0,'Selecting one job left the required checkbox group unanswered');
   iframe.remove();return 'Passed: resume mapping, quiet dropdowns, answer restoration, required Country and employer validation errors.';
 }

@@ -13,7 +13,6 @@ window.SubmissionCheckerCore = (function () {
   let currentExtractedData = null;
   let currentDuplicateRecord = null;
   let lastIframeExtractedData = null;
-  let isSubmittingProgrammatically = false;
   let debounceTimer = null;
   let sessionScreenshots = [];
   let screenshotDebounceTimer = null;
@@ -190,7 +189,7 @@ window.SubmissionCheckerCore = (function () {
       }
 
       isCoreActive = true;
-      bindSubmitInterception();
+      bindSubmissionObservers();
       await fetchConfig();
       // Refresh authentication and assignment leases, including sign-out/reassignment in ApplyFlow.
       if (!window.__SQC_CONTEXT_REFRESH_TIMER) {
@@ -228,7 +227,7 @@ window.SubmissionCheckerCore = (function () {
             if (typeof SubmissionHUD.setAlreadyApplied === 'function') {
               SubmissionHUD.setAlreadyApplied(currentDuplicateRecord);
             }
-            restrictPortalInteractions(true, currentDuplicateRecord);
+            showAlreadyAppliedBanner(currentDuplicateRecord);
           } else if (!isMatch) {
             // Stale session from a previous job in this tab — clean it up!
             sessionStorage.removeItem('applyflow_bound_session');
@@ -241,7 +240,7 @@ window.SubmissionCheckerCore = (function () {
             sessionStorage.removeItem('applyflow_req_id');
             currentDuplicateRecord = null;
             currentValidation.isAlreadyApplied = false;
-            restrictPortalInteractions(false);
+            showAlreadyAppliedBanner(null);
           }
         }
       } catch (_) {}
@@ -338,8 +337,6 @@ window.SubmissionCheckerCore = (function () {
             } catch (_) {}
           } else if (event.data.type === 'SQC_SHOW_TOAST') {
             SubmissionHUD.showToast(event.data.message);
-          } else if (event.data.type === 'SQC_SHOW_BLOCKING_MODAL') {
-            SubmissionHUD.showBlockingModal(event.data.validation, event.data.extractedData, event.data.reason);
           } else if (event.data.type === 'SQC_ATTACH_RESUME_TO_PORTAL') {
             const { filename, mimeType, base64, resumeText, profile } = event.data;
             if (window.SubmissionHUD?.attachResumeToPortal && window.SubmissionHUD?.base64ToFile) {
@@ -412,7 +409,7 @@ window.SubmissionCheckerCore = (function () {
       bindLiveFormTracking();
 
       // Bind capture-phase submit interception & Quick Apply watcher
-      bindSubmitInterception();
+      bindSubmissionObservers();
 
       // Observe navigation snapshots without changing employer URLs or fragments.
       bindOutboundRedirectTracking();
@@ -491,113 +488,26 @@ window.SubmissionCheckerCore = (function () {
     return !idMatch && !nameMatch;
   }
 
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-
-  // ── Portal Interaction Lock Barrier for Already-Applied Jobs ──
-  let portalLockClickBlocker = null;
-
-  function restrictPortalInteractions(isLocked, record = null) {
-    const existingBanner = document.getElementById('sqc-portal-lock-banner');
-
-    if (!isLocked) {
-      if (existingBanner) existingBanner.remove();
-      if (portalLockClickBlocker) {
-        window.removeEventListener('click', portalLockClickBlocker, true);
-        window.removeEventListener('keydown', portalLockClickBlocker, true);
-        portalLockClickBlocker = null;
-      }
-      document.querySelectorAll('[data-sqc-locked="1"]').forEach(el => {
-        el.removeAttribute('data-sqc-locked');
-      });
+  function showAlreadyAppliedBanner(record) {
+    const existing = document.getElementById('sqc-portal-lock-banner');
+    if (!record) {
+      existing?.remove();
       return;
     }
+    if (existing) return;
 
-    // A. Inject Sticky Lock Banner across the top of page/portal if not already present
-    if (!existingBanner) {
-      const banner = document.createElement('div');
-      banner.id = 'sqc-portal-lock-banner';
-      banner.className = 'sqc-portal-lock-banner';
-
-      const candName = record?.profile_assigned || record?.candidate?.profile_name || activeProfile?.fullName || 'this candidate';
-      const appliedDate = record?.appliedAt ? new Date(record.appliedAt).toLocaleDateString() : '';
-      const byUser = record?.applier_id || record?.candidate?.assigned_applier || '';
-      const bannerDesc = record?.message || `Candidate ${candName} was already submitted to this job in Apply-Flow${appliedDate ? ` on ${appliedDate}` : ''}${byUser ? ` by ${byUser}` : ''}. Portal fields are locked to prevent duplicate submissions.`;
-
-      banner.innerHTML = `
-        <div class="sqc-lock-banner-left">
-          <div class="sqc-lock-banner-icon">🔒</div>
-          <div class="sqc-lock-banner-body">
-            <div class="sqc-lock-banner-title">Job Already Applied · Form Locked</div>
-            <div class="sqc-lock-banner-desc">${escapeHtml(bannerDesc)}</div>
-          </div>
-        </div>
-        <div class="sqc-lock-banner-actions">
-          <button type="button" class="sqc-lock-unlock-btn" id="sqc-btn-portal-manual-unlock">Manual Unlock</button>
-        </div>
-      `;
-
-      try {
-        if (document.body) {
-          document.body.prepend(banner);
-        } else {
-          document.documentElement.prepend(banner);
-        }
-      } catch (_) {}
-
-      const unlockBtn = banner.querySelector('#sqc-btn-portal-manual-unlock');
-      if (unlockBtn) {
-        unlockBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          restrictPortalInteractions(false);
-          SubmissionHUD.showToast('🔓 Portal fields unlocked. Proceed with caution.');
-        });
-      }
-    }
-
-    // B. Find portal form inputs and submit buttons to lock
-    try {
-      const inputs = document.querySelectorAll('input:not([type="hidden"]), textarea, select, [contenteditable="true"]');
-      inputs.forEach(el => {
-        if (el.closest('#sqc-hud-container, #sqc-modal-overlay, #sqc-portal-lock-banner')) return;
-        el.setAttribute('data-sqc-locked', '1');
-      });
-
-      const buttons = document.querySelectorAll('button, input[type="submit"], [role="button"]');
-      buttons.forEach(el => {
-        if (el.closest('#sqc-hud-container, #sqc-modal-overlay, #sqc-portal-lock-banner')) return;
-        const text = (el.innerText || el.value || '').toLowerCase();
-        if (/apply|submit|send|finish|complete/i.test(text) || el.type === 'submit') {
-          el.setAttribute('data-sqc-locked', '1');
-        }
-      });
-    } catch (_) {}
-
-    // C. Capture-phase blocker prevents clicks and keyboard entry into locked fields
-    if (!portalLockClickBlocker) {
-      portalLockClickBlocker = (e) => {
-        const target = e.target;
-        if (!target) return;
-        if (target.closest && target.closest('#sqc-hud-container, #sqc-modal-overlay, #sqc-portal-lock-banner')) return;
-
-        if (target.getAttribute?.('data-sqc-locked') === '1' || target.closest?.('[data-sqc-locked="1"]')) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          SubmissionHUD.showToast('🔒 Portal is locked: Candidate was already applied to this position in Apply-Flow.');
-        }
-      };
-      window.addEventListener('click', portalLockClickBlocker, true);
-      window.addEventListener('keydown', portalLockClickBlocker, true);
-    }
+    const banner = document.createElement('div');
+    banner.id = 'sqc-portal-lock-banner';
+    banner.className = 'sqc-root';
+    banner.setAttribute('role', 'status');
+    const title = document.createElement('strong');
+    title.className = 'sqc-lock-banner-title';
+    title.textContent = 'ApplyFlow already has a submission for this job';
+    const detail = document.createElement('div');
+    detail.className = 'sqc-lock-banner-desc';
+    detail.textContent = record.message || 'Submitting again may create a duplicate application.';
+    banner.append(title, detail);
+    (document.body || document.documentElement).prepend(banner);
   }
 
   function isJobAlreadyApplied() {
@@ -707,7 +617,7 @@ window.SubmissionCheckerCore = (function () {
 
     if (rec) {
       currentDuplicateRecord = rec;
-      restrictPortalInteractions(true, rec);
+      showAlreadyAppliedBanner(rec);
       currentValidation.isAlreadyApplied = true;
       currentValidation.errors = (currentValidation.errors || []).filter(
         e => {
@@ -1577,7 +1487,7 @@ window.SubmissionCheckerCore = (function () {
           if (typeof SubmissionHUD.setAlreadyApplied === 'function') {
             SubmissionHUD.setAlreadyApplied(currentDuplicateRecord);
           }
-          restrictPortalInteractions(true, currentDuplicateRecord);
+          showAlreadyAppliedBanner(currentDuplicateRecord);
           SubmissionHUD.updateDrawer(currentExtractedData, currentValidation);
 
           const dateStr = currentDuplicateRecord.appliedAt || '';
@@ -1606,7 +1516,7 @@ window.SubmissionCheckerCore = (function () {
           if (typeof SubmissionHUD.clearAlreadyApplied === 'function') {
             SubmissionHUD.clearAlreadyApplied();
           }
-          restrictPortalInteractions(false);
+          showAlreadyAppliedBanner(null);
 
           if (window.SubmissionHUD?.showVerificationBanner) {
             SubmissionHUD.showVerificationBanner({
@@ -1953,16 +1863,37 @@ window.SubmissionCheckerCore = (function () {
       intermediate: Boolean(JobFormExtractor.detectIntermediateWizardStep?.()?.isIntermediate) });
   }
 
-  // 2. SYNCHRONOUS CAPTURE-PHASE SUBMIT & QUICK APPLY INTERCEPTION
+  // 2. OBSERVE NATIVE SUBMIT & QUICK APPLY
   let quickApplyWatcherTimer = null;
   let quickApplyPending = false;
   let loggedSubmissionUrl = null;
-  let submitInterceptionBound = false;
+  let submissionObserversBound = false;
 
-  function bindSubmitInterception() {
-    if (submitInterceptionBound) return;
-    submitInterceptionBound = true;
+  function bindSubmissionObservers() {
+    if (submissionObserversBound) return;
+    submissionObserversBound = true;
     let pendingStepForm=null,pendingStepUntil=0;
+    let lastIssueNotice = -Infinity;
+    function observeSubmission(quickApply = false) {
+      if (!hasVerifiedContext()) {
+        if (Date.now() - lastIssueNotice > 1500) {
+          lastIssueNotice = Date.now();
+          SubmissionHUD.showToast('This assignment is unverified. SQC cannot track this submission in ApplyFlow.');
+        }
+        return;
+      }
+      runExtractionAndValidation();
+      const hasFormContext = (currentExtractedData?.total_fields_count || 0) > 0 ||
+        currentExtractedData?.email_entered || currentExtractedData?.candidate_name || currentExtractedData?.resume_uploaded;
+      if (!quickApply && !hasFormContext) return;
+
+      const issueCount = currentValidation?.errors?.length || 0;
+      if (issueCount && Date.now() - lastIssueNotice > 1500) {
+        lastIssueNotice = Date.now();
+        SubmissionHUD.showToast(`SQC flagged ${issueCount} issue${issueCount === 1 ? '' : 's'}. Review the highlighted fields or the SQC issue list.`);
+      }
+      startQuickApplyVerificationWatcher();
+    }
     function captureIntermediateTransition(){
       if(!hasVerifiedContext())return;
       capturePreTransitionSnapshot();
@@ -1992,9 +1923,8 @@ window.SubmissionCheckerCore = (function () {
       return false;
     }
 
-    // A. Intercept Clicks on Submit & Quick Apply Buttons
+    // A. Observe Clicks on Submit & Quick Apply Buttons
     window.addEventListener('click', (event) => {
-      if (isSubmittingProgrammatically) return;
 
       // NEVER log submission on login / account activation / password reset pages
       if (isLoginOrActivationPage()) return;
@@ -2017,83 +1947,11 @@ window.SubmissionCheckerCore = (function () {
       // Entry links and form-opening controls must not run submission validation or watchers.
       if (!quickApply && intent !== 'final') return;
 
-      if (!hasVerifiedContext()) {
-        if (quickApply || intent === 'final') {
-          event.preventDefault(); event.stopImmediatePropagation();
-          requireVerifiedContext();
-        }
-        return;
-      }
-
-      // Handle Quick Apply / 1-Click Apply initiation
-      if (quickApply) {
-        console.log("[Submission Checker] Quick Apply button clicked. Validating candidate context...");
-        runExtractionAndValidation();
-
-        const isAuditMode = currentSettings?.interceptionMode === 'audit';
-        const fatalContextErr = (currentValidation?.errors || []).find(e => 
-          e.rule === 'ACCOUNT_MISMATCH' || e.rule === 'CONTEXT_PROFILE_MISMATCH'
-        );
-
-        if (fatalContextErr && !isAuditMode) {
-          event.preventDefault();
-          event.stopPropagation();
-          event.stopImmediatePropagation();
-
-          console.warn("[Submission Checker] 1-Click Apply BLOCKED:", fatalContextErr.message);
-          SubmissionHUD.showToast(`⛔ 1-Click Apply Blocked: ${fatalContextErr.message}`);
-          SubmissionHUD.showBlockingModal(currentValidation, () => {
-            // Overridden by applier
-            startQuickApplyVerificationWatcher();
-            target.click();
-          });
-          return;
-        }
-
-        startQuickApplyVerificationWatcher();
-        // Allow native event to proceed to open the dialog or trigger the platform's action
-        return;
-      }
-
-      if (intent !== 'final') return;
-
-      const submitBtn = target.closest('button, input[type="submit"], [role="button"]') || target;
-
-      // Synchronously extract and validate
-      runExtractionAndValidation();
-
-      // Safeguard: Never log a submission if there are 0 form fields detected on the page
-      const hasFormContext = (currentExtractedData?.total_fields_count || 0) > 0 || !!currentExtractedData?.email_entered || !!currentExtractedData?.candidate_name || !!currentExtractedData?.resume_uploaded;
-      if (!hasFormContext) return;
-
-      const isAuditMode = currentSettings?.interceptionMode === 'audit';
-
-      // --- FATAL VALIDATION FAILURE IN ACTIVE GATEKEEPER MODE ---
-      if (!currentValidation.isValid && !isAuditMode) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-
-        console.warn("[Submission Checker] SUBMISSION INTERCEPTED & BLOCKED:", currentValidation.errors);
-
-        SubmissionHUD.showBlockingModal(currentValidation, async () => {
-          await logPayloadToBackend("OVERRIDDEN_FAILED", currentValidation);
-          triggerNativeSubmit(submitBtn);
-        });
-
-        return;
-      }
-
-      // --- VALID FINAL SUBMISSION OR AUDIT MODE ---
-      // Allow native submit to go through to portal, indicate submitting state on HUD,
-      // and monitor for portal's actual confirmation page. DO NOT prematurely log to Apply-Flow!
-      SubmissionHUD.setQuickApplyStatus('submitting', '⏳ Submitting application to portal...');
-      startQuickApplyVerificationWatcher();
+      observeSubmission(quickApply);
     }, true);
 
-    // B. Intercept Form Submit Events (e.g. Enter key inside input)
+    // B. Observe Form Submit Events (e.g. Enter key inside input)
     document.addEventListener('submit', (event) => {
-      if (isSubmittingProgrammatically) return;
       if (event.target && event.target.closest && event.target.closest('#sqc-hud-container, #sqc-modal-overlay')) return;
 
       // NEVER log submission on login / account activation / password reset pages
@@ -2107,38 +1965,7 @@ window.SubmissionCheckerCore = (function () {
       }
       pendingStepForm=null;
       if (intent !== 'final') return;
-      if (!hasVerifiedContext()) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        requireVerifiedContext();
-        return;
-      }
-
-      runExtractionAndValidation();
-
-      // Safeguard: Never log a submission if there are 0 form fields detected on the page
-      const hasFormContext = (currentExtractedData?.total_fields_count || 0) > 0 || !!currentExtractedData?.email_entered || !!currentExtractedData?.candidate_name || !!currentExtractedData?.resume_uploaded;
-      if (!hasFormContext) return;
-
-      const isAuditMode = currentSettings?.interceptionMode === 'audit';
-
-      if (!currentValidation.isValid && !isAuditMode) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-
-        SubmissionHUD.showBlockingModal(currentValidation, async () => {
-          await logPayloadToBackend("OVERRIDDEN_FAILED", currentValidation);
-          isSubmittingProgrammatically = true;
-          event.target.submit();
-          setTimeout(() => { isSubmittingProgrammatically = false; }, 500);
-        });
-
-        return;
-      }
-
-      // For final form submit, allow native submit and start verification watcher
-      SubmissionHUD.setQuickApplyStatus('submitting', '⏳ Submitting application to portal...');
-      startQuickApplyVerificationWatcher();
+      observeSubmission();
     }, true);
   }
 
@@ -2251,15 +2078,6 @@ window.SubmissionCheckerCore = (function () {
 
       }
     }, true);
-  }
-
-  function triggerNativeSubmit(buttonEl) {
-    isSubmittingProgrammatically = true;
-    try {
-      buttonEl.click();
-    } finally {
-      setTimeout(() => { isSubmittingProgrammatically = false; }, 500);
-    }
   }
 
   async function getApplyFlowServerUrl() {
@@ -2477,7 +2295,7 @@ window.SubmissionCheckerCore = (function () {
           } catch (_) {}
 
           SubmissionHUD.setQuickApplyStatus('submitted', '🎉 Submitted successfully to Apply-Flow!');
-          restrictPortalInteractions(true, currentDuplicateRecord);
+          showAlreadyAppliedBanner(currentDuplicateRecord);
         } else if (!isOk) {
           SubmissionHUD.setQuickApplyStatus('sync_failed', 'ApplyFlow did not acknowledge the application event.');
           SubmissionHUD.showToast(`⚠️ Apply-Flow did not confirm submission: ${res?.error || 'Server error'}`);

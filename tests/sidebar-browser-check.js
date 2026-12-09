@@ -134,7 +134,6 @@ async function runSidebarSmoke(){
   window.JobFormExtractor={isJobApplicationPortal:()=>true,extractApplyFlowParams:()=>({})};
   SubmissionHUD.init([{id:'profile-1'}],{id:'profile-1',fullName:'Candidate One'},{integrationMode:'applyflow'});
   SubmissionHUD.updateDrawer({total_fields_count:8},{isValid:false,errors:[{message:'Missing resume'}]});
-  SubmissionHUD.showBlockingModal({isValid:false,errors:[{message:'Missing resume'}]});
   check(!document.getElementById('sqc-hud-container')&&!document.getElementById('sqc-modal-overlay'),'The main workspace still injected a floater or modal HUD');
   const iframe=document.createElement('iframe');iframe.src='/tests/fixtures/sidebar-portal.html';document.body.appendChild(iframe);await new Promise(resolve=>iframe.onload=resolve);
   const portal=iframe.contentWindow;

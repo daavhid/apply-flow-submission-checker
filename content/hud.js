@@ -3,7 +3,7 @@
  * Floating status pill, full-height side sheet, unified dialog system, field highlights and toasts.
  *
  * Public API is unchanged: init, updateState, updateApplyFlowInfo, setQuickApplyStatus,
- * showToast, updateDrawer, updateFieldHighlights, showBlockingModal, removeBlockingModal, toggleDrawer.
+ * showToast, updateDrawer, updateFieldHighlights, toggleDrawer.
  */
 
 window.SubmissionHUD = (function () {
@@ -13,7 +13,6 @@ window.SubmissionHUD = (function () {
   let containerEl = null;
   let pillEl = null;
   let drawerEl = null;
-  let blockingDialog = null;
   let isDrawerOpen = false;
   let activeTab = 'overview'; // 'overview' | 'fields' | 'job' | 'debug'
   let fieldFilter = 'all';    // 'all' | 'required' | 'empty'
@@ -213,7 +212,6 @@ window.SubmissionHUD = (function () {
     }
     pillEl = null;
     drawerEl = null;
-    blockingDialog = null;
     closeManagedResumeDialog();
     cancelPendingScreening(false);
     localVerifiedResume = null;
@@ -654,7 +652,7 @@ window.SubmissionHUD = (function () {
       const formattedDate = appliedDate ? new Date(appliedDate).toLocaleDateString() : '';
       return { tone: 'warn', label: 'Already applied', headline: formattedDate ? `Applied on ${formattedDate} in Apply-Flow` : 'Already applied in Apply-Flow' };
     }
-    if (errCount > 0) return { tone: 'bad', label: `${errCount} issue${errCount > 1 ? 's' : ''}`, headline: `${errCount} issue${errCount > 1 ? 's' : ''} blocking submission` };
+    if (errCount > 0) return { tone: 'bad', label: `${errCount} issue${errCount > 1 ? 's' : ''}`, headline: `${errCount} issue${errCount > 1 ? 's' : ''} to review` };
     if (hasCaptcha) return { tone: 'warn', label: 'CAPTCHA', headline: 'Complete the CAPTCHA to continue' };
     if (warnCount > 0) return { tone: 'warn', label: `${warnCount} warning${warnCount > 1 ? 's' : ''}`, headline: `Ready, with ${warnCount} warning${warnCount > 1 ? 's' : ''}` };
     return { tone: isAfLinked ? 'ok' : 'warn', label: isAfLinked ? 'Ready' : 'Unlinked', headline: 'Ready to submit' };
@@ -676,7 +674,6 @@ window.SubmissionHUD = (function () {
     const status = computeStatus(validationResult || lastValidation, extractedData || lastExtracted);
     const candidateName = currentProfile ? currentProfile.fullName : 'ApplyFlow';
     const firstName = String(candidateName).split(/\s+/)[0] || candidateName;
-    const isAuditMode = currentSettings?.interceptionMode === 'audit';
     const isAfLinked = Boolean(getEffectiveJobId());
 
     if (!pillEl) {
@@ -711,7 +708,6 @@ window.SubmissionHUD = (function () {
       ${Boolean((validationResult?.errors || []).some(e => e.rule === 'JOB_STACK_MISMATCH')) ? `<span class="sqc-pill-tag" style="background:rgba(239,68,68,0.25);color:#fca5a5;border:1px solid rgba(239,68,68,0.4);" title="Job tech stack mismatch">${icon('alertOctagon', 10)}Wrong Stack</span>` : ''}
       ${(tailoringRequired() && !tailoredReady()) ? `<span class="sqc-pill-tag" style="background:rgba(239,68,68,0.22);color:#fca5a5;border:1px solid rgba(239,68,68,0.4);" title="Job-tailored resume required">${icon('sparkles', 10)}Needs Resume</span>` : ''}
       ${tailoredReady() ? `<span class="sqc-pill-tag" style="background:rgba(16,185,129,0.22);color:#6ee7b7;" title="Job-tailored resume active">${icon('sparkles', 10)}Tailored</span>` : ''}
-      ${isAuditMode ? '<span class="sqc-pill-tag is-audit" title="Audit mode — submissions are not blocked">Audit</span>' : ''}
     `;
     patchDrawer(pillEl,pillTemplate.content);
     clampHUD();
@@ -973,7 +969,6 @@ window.SubmissionHUD = (function () {
       : rawErrs;
     const warns = validationResult?.warnings || [];
     const isLocked = currentSettings?.isProfileLocked !== false;
-    const isAuditMode = currentSettings?.interceptionMode === 'audit';
     const afParams = currentApplyFlowParams || {};
     const hasAfJob = Boolean(afParams.jobId);
     const allEntries = x.all_entries || [];
@@ -1179,7 +1174,7 @@ window.SubmissionHUD = (function () {
             <div class="sqc-callout-title" style="color:#fde68a;font-size:13px;font-weight:700;">⚠️ ${escapeHtml(bannerTitle)}</div>
             <div class="sqc-callout-text" style="color:#e2e8f0;margin-top:4px;font-size:12px;line-height:1.45;">
               ${escapeHtml(alreadyAppliedMsg)}<br/>
-              <span style="display:inline-block;margin-top:4px;color:#cbd5e1;font-size:11px;">Portal submission is locked to prevent duplicate submissions on this company ATS.</span>
+              <span style="display:inline-block;margin-top:4px;color:#cbd5e1;font-size:11px;">Submitting again may create a duplicate application.</span>
             </div>
             <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
               ${appliedBy ? `<span class="sqc-meta" style="color:#fde68a;">Recorded by: <strong>${escapeHtml(appliedBy)}</strong></span>` : ''}
@@ -1423,7 +1418,6 @@ window.SubmissionHUD = (function () {
       p.tailoringMode,
       hasTailored,
       isLocked,
-      isAuditMode,
       status.tone,
       status.headline,
       passed,
@@ -1475,7 +1469,6 @@ window.SubmissionHUD = (function () {
         <div class="sqc-ring" style="--p:${pct}"><span>${passed}<em>/${checks.length}</em></span></div>
         <div class="sqc-hero-text">
           <div class="sqc-hero-eyebrow">
-            <span class="sqc-mode ${isAuditMode ? 'is-audit' : 'is-gate'}">${icon(isAuditMode ? 'info' : 'shieldCheck', 11)}${isAuditMode ? 'Audit mode' : 'Active gate'}</span>
             ${x.ats_domain ? `<span class="sqc-dim">${escapeHtml(x.ats_domain)}</span>` : ''}
           </div>
           <div class="sqc-hero-title">${escapeHtml(status.headline)}</div>
@@ -1960,9 +1953,7 @@ window.SubmissionHUD = (function () {
   // In-page outlines and non-intrusive error indicators (no layout shifts)
   // ---------------------------------------------------------------------------
   function updateFieldHighlights(fieldMap) {
-    // Sidebar owns validation feedback. Never restyle framework-owned portal controls:
     // Select2 and similar widgets keep clipped inputs over/inside their visible trigger.
-    if (sidebarMode) fieldMap = null;
     const currentElements = new Set();
 
     if (fieldMap) {
@@ -2063,81 +2054,6 @@ window.SubmissionHUD = (function () {
     if (!el) return;
     el.className = `sqc-status-msg t-${tone} is-visible`;
     el.textContent = msg;
-  }
-
-  // Blocking modal shown when a submit is intercepted
-  function showBlockingModal(validationResult, onOverride) {
-    if(sidebarMode){lastValidation=validationResult;updateFieldHighlights(validationResult?.fieldErrorMap||new Map());toggleDrawer(true);return;}
-    removeBlockingModal();
-
-    const p = currentProfile || { fullName: 'Candidate' };
-    const errors = validationResult.errors || [];
-    const hasContextMismatch = errors.some(e => e.rule === 'CONTEXT_PROFILE_MISMATCH');
-    const allowOverride = currentSettings?.allowOverride !== false && !hasContextMismatch;
-    const targetCandidateName = currentApplyFlowParams?.profileName || lastExtracted?.target_profile_name || '';
-    const targetCandidateId = currentApplyFlowParams?.profileId || lastExtracted?.target_candidate_id || '';
-
-    const body = `
-      <p class="sqc-dialog-lead">${hasContextMismatch
-        ? `The Gatekeeper blocked this submission: this workstation is active for <strong>${escapeHtml(p.fullName)}</strong>, but the job belongs to <strong>${escapeHtml(targetCandidateName || targetCandidateId)}</strong>. Do not submit under this profile!`
-        : `The Gatekeeper stopped this application because of ${errors.length} critical mismatch${errors.length === 1 ? '' : 'es'}. Fix them, then submit again.`}</p>
-      <div class="sqc-list">
-        ${errors.map(err => `
-          <div class="sqc-issue t-bad">
-            <span class="sqc-issue-ic">${icon('xCircle', 15)}</span>
-            <div class="sqc-issue-body">
-              <div class="sqc-issue-msg">${escapeHtml(err.message)}</div>
-              <div class="sqc-issue-rule">${escapeHtml(err.rule || 'VALIDATION ERROR')}</div>
-            </div>
-          </div>`).join('')}
-      </div>
-    `;
-
-    const footer = `
-      ${hasContextMismatch && (targetCandidateName || targetCandidateId) ? `
-        <button class="sqc-btn sqc-btn-danger" id="sqc-modal-switch-candidate" data-target-name="${escapeHtml(targetCandidateName)}" data-target-id="${escapeHtml(targetCandidateId)}">
-          ${icon('user', 14)} Switch Station to ${escapeHtml(targetCandidateName || 'Assigned Candidate')}
-        </button>
-      ` : ''}
-      ${allowOverride ? `<button class="sqc-btn sqc-btn-ghost-danger" id="sqc-modal-override">${icon('alert', 14)}Submit anyway</button>` : ''}
-      <span class="sqc-spacer"></span>
-      <button class="sqc-btn sqc-btn-primary" id="sqc-modal-fix">${icon('wand', 14)}Review & fix</button>
-    `;
-
-    blockingDialog = openDialog({
-      id: 'sqc-modal-overlay',
-      tone: 'bad',
-      iconName: 'octagon',
-      title: hasContextMismatch ? 'Candidate Context Mismatch' : 'Submission blocked',
-      subtitle: `Active Profile: <strong>${escapeHtml(p.fullName)}</strong>`,
-      body,
-      footer,
-      width: 520,
-      onClose: () => { blockingDialog = null; }
-    });
-
-    blockingDialog.$('#sqc-modal-fix')?.addEventListener('click', () => {
-      removeBlockingModal();
-      toggleDrawer(true);
-    });
-
-    blockingDialog.$('#sqc-modal-switch-candidate')?.addEventListener('click', () => {
-      removeBlockingModal();
-      handleSwitchToTargetCandidate(targetCandidateName, targetCandidateId);
-    });
-
-    blockingDialog.$('#sqc-modal-override')?.addEventListener('click', () => {
-      removeBlockingModal();
-      if (onOverride) onOverride();
-    });
-  }
-
-  function removeBlockingModal() {
-    if (blockingDialog) {
-      const d = blockingDialog;
-      blockingDialog = null;
-      d.close();
-    }
   }
 
   // Admin reassignment dialog
@@ -3598,8 +3514,6 @@ window.SubmissionHUD = (function () {
     setAlreadyApplied,
     clearAlreadyApplied,
     updateFieldHighlights,
-    showBlockingModal,
-    removeBlockingModal,
     toggleDrawer,
     openResumeModal,
     promptTailoredResumeIfNeeded,

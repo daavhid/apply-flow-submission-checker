@@ -527,6 +527,12 @@ window.JobFormValidator = (function () {
       const aText = q.value || '';
       const aLower = aText.toLowerCase().trim();
       const node=q.element,visible=Boolean(node?.getClientRects?.().length)&&!node.closest?.('[hidden],[inert],[aria-hidden="true"],.sqc-root');
+      if (q.type === 'checkbox-group') {
+        if ((q.required || q.is_required) && !aText) {
+          addError(node, `Required field is unanswered: "${qText}". Select at least one option.`, 'REQUIRED_FIELD_EMPTY');
+        }
+        return;
+      }
       const invalid=visible&&(node.getAttribute?.('aria-invalid')==='true'||node.validity?.valid===false);
       if(invalid&&!node.validity?.valueMissing){
         const refs=String(node.getAttribute?.('aria-errormessage')||'').split(/\s+/).filter(Boolean);
@@ -538,7 +544,8 @@ window.JobFormValidator = (function () {
       const isRequired = q.required || q.is_required || node?.validity?.valueMissing;
       if (!isRequired) return;
 
-      const isUnanswered = node?.validity?.valueMissing===true || !aText ||
+      const isUnanswered = (q.type === 'checkbox' && node?.checked === false) ||
+        node?.validity?.valueMissing===true || !aText ||
         aLower === 'unanswered' ||
         aLower === 'no file chosen' ||
         aLower === 'no resume pasted' ||
@@ -553,7 +560,7 @@ window.JobFormValidator = (function () {
       // Flag required empty questions
       if (isUnanswered) {
         if (isRequired) {
-          addError(q.element, `Required field is unanswered: "${qText}". Please answer before submitting.`, "REQUIRED_FIELD_EMPTY");
+          addError(q.element, `Required field is unanswered: "${qText}".`, "REQUIRED_FIELD_EMPTY");
         }
         return;
       }
