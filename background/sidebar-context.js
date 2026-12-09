@@ -35,7 +35,8 @@
         const ready=p.resumeReady===undefined?p.resumeIsTailored===true:p.resumeReady;
         return {source:p.resumeSource||'applyflow',text:ready?p.resumeText||'':'',filename:ready?p.resumeFilename||'Assigned resume':'No job resume selected',candidateName:p.fullName,
           profileFacts:Object.fromEntries(['fullName','firstName','lastName','email','phone','location','address','linkedin','workAuth','education','compensation'].filter(name=>p[name]!==undefined).map(name=>[name,p[name]])),
-          workHistory:p.resumeContext?.workHistory||[],education:p.resumeContext?.education||[],skills:p.primaryStackKeywords||[],
+          facts:p.resumeContext||{},workHistory:p.resumeContext?.workHistory||[],education:p.resumeContext?.education||p.education||[],skills:p.primaryStackKeywords||[],
+          job:{title:value.cfg.applyFlowContext?.jobTitle,company:value.cfg.applyFlowContext?.company,baseSalaryRange:value.cfg.applyFlowContext?.baseSalaryRange},
           version:'sqc:'+documentKey(c),contextRevision:'sqc:'+documentKey(c),jobSignature:jobSignature(value.cfg),ready,
           ...(ready&&p.resumeBase64?{file:{managed:true}}:{})};
       }

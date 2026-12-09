@@ -1,3 +1,9 @@
+UPDATE (SQC 1.6.31 / Q&A 2.12.1)
+Educational technical practice answers may use plausible resume-based examples and experience estimates. Inferences require draft=true and assumptions in reason for every answer type. The ApplyFlow server owns the integrated Codex prompt/schema and must allow these drafts and preserve their review metadata. Personal, legal, education-date and employer facts stay grounded.
+
+UPDATE (SQC 1.6.30 / Q&A 2.12.0)
+Work authorization defaults to Yes, sponsorship to No, and security clearance is unspecified. Annual base salary uses the posted range midpoint. The integrated v2 answerContext/provider prompt contract and education row metadata are documented at the top of APPLYFLOW-INTEGRATION.txt. Upload tasks are excluded from the Q&A batch; explicit Fill answer supports lazy custom dropdowns with exact-option readback. Inferred technical checkbox/numeric answers must preserve draft=true and require review.
+
 NAMED RESUME ATTACHMENTS (2.9, supersedes manual-upload-only notes below)
 Original PDF/DOCX/TXT bytes stay in local IndexedDB, outside model context.
 Only filename/metadata and parsed text are part of the resume snapshot.

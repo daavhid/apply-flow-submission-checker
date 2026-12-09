@@ -28,7 +28,7 @@ async function runDefaultsSmoke(){
   await resumeAction('QA_RESUME_STATE');await wait(()=>document.getElementById('defaults-state').textContent==='Extension defaults active');
   check((await service.snapshot('b')).source==='extension_defaults'&&!document.getElementById('default-facts').value.includes('140000'),'Candidate A facts were applied to a new resume');
   document.getElementById('load-standard-defaults').click();
-  check(input.value.includes('upper boundary')&&input.value.includes('Work authorization: Yes'),'Updated standard defaults were not available independently of an older saved template');
+  check(input.value.includes('Use the midpoint')&&input.value.includes('Work authorization: Yes')&&input.value.includes('Security clearance: Not specified'),'Updated standard defaults were not available independently of an older saved template');
   check((await service.snapshot('b')).source==='extension_defaults','Extension defaults became inactive on resume change');
   return 'Passed: automatic extension defaults, no confirmation checkbox, saved resume overrides and isolation on candidate change.';
 }

@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const version='2.13.1';
+  const version='2.14.0';
   const clean=value=>String(value||'').replace(/\s+/g,' ').trim();
   const questionText=value=>clean(value).replace(/\s*(?:\*|\(\s*required\s*\))\s*$/i,'').trim();
   const excluded=/password|social security|passport|verification code|captcha|\b(?:privacy policy|terms of|terms and|i agree|i accept)\b/i;
@@ -65,7 +65,29 @@
       if(target.nodes[0].tagName==='SELECT')return Array.from(target.nodes[0].options).filter(o=>!o.disabled&&!o.hidden&&o.value!==''&&!emptyChoice(text(o))).map(text);
       return target.nodes.map(option);
     }
-    const shape=target=>JSON.stringify([target.readQuestion(),target.type,required(target.nodes,group(target.nodes[0])),target.nodes.map(n=>[label(n),n.required,n.getAttribute('aria-required'),n.maxLength,n.getAttribute('min'),n.getAttribute('max'),n.getAttribute('step'),described(n)]),described(group(target.nodes[0])),target.options?optionsFor(target):null]);
+    function rowContext(node,question){
+      if(!/^(?:start|end|graduation|year|school|degree|major|institution|employer|company|job title)/i.test(question||''))return {};
+      const rowSelector='[data-sqc-education],.education-entry,.education-item,.education-fieldset,[data-education-row],[data-automation-id^="education-"]';
+      let section=node.closest(rowSelector+',#education_fields,.education,[data-section="education"]')?'education':node.closest('[data-sqc-experience],.experience-item,[data-employment-row]')?'employment':'';
+      for(let parent=node;!section&&parent&&parent!==doc.body;parent=parent.parentElement){
+        for(let before=parent.previousElementSibling,count=0;before&&count<12;before=before.previousElementSibling,count++){
+          const title=before.matches('h2,h3,h4,legend')?text(before):'';
+          if(/^(?:education|education history|academic background)$/i.test(title)){section='education';break;}
+          if(/^(?:employment|employment history|work experience)$/i.test(title)){section='employment';break;}
+          if(title)break;
+        }
+      }
+      if(!section)return {};
+      const row=node.closest(rowSelector),rows=row?Array.from(row.parentElement.querySelectorAll(':scope > '+rowSelector.split(',').join(',:scope > '))):[];
+      const result={section};if(row)result.entryIndex=rows.indexOf(row);
+      const entry={};if(row)for(const field of row.querySelectorAll('input,select')){
+        const name=questionText(label(field));if(/school|institution|university/i.test(name)&&field.value)entry.school=clean(field.value);
+        if(/^degree/i.test(name)&&field.value)entry.degree=clean(field.value);
+      }
+      if(Object.keys(entry).length)result.entry=entry;
+      return result;
+    }
+    const shape=target=>JSON.stringify([target.readQuestion(),rowContext(target.nodes[0],target.question),target.type,required(target.nodes,group(target.nodes[0])),target.nodes.map(n=>[label(n),n.required,n.getAttribute('aria-required'),n.maxLength,n.getAttribute('min'),n.getAttribute('max'),n.getAttribute('step'),described(n)]),described(group(target.nodes[0])),target.options?optionsFor(target):null]);
     function roots(scope){const found=[scope];for(const node of scope.querySelectorAll('*'))if(node.shadowRoot)found.push(...roots(node.shadowRoot));return found;}
     function scan(scope=doc){
       const questions=[],fields=[],uploads=[],seen=new Set(),diagnostics={controls:0,visible:0,unlabeled:0,filtered:0,answered:0,unsupported:0,manual:0};
@@ -115,7 +137,7 @@
         const employment=root.chrome?.runtime?.getManifest?.().side_panel?.default_path==='sidebar/sidebar.html'&&node.closest('[data-sqc-resume-group],[data-sqc-experience],.experience-item,.work-experience-item,[data-employment-row],[data-automation-id^="workExperience-"]');
         const help=clean([manualUpload?'File upload: attach the original requested document manually.':employment?'Resume employment field: review the mapped resume row; do not guess a company, title or date.':customSelect&&!target.options?'Custom dropdown: choices are not available in the DOM. Answer for manual selection; do not invent available options.':'',described(node),described(container)].join(' ')).slice(0,2000);
         const limits={};if(type==='number')for(const name of ['min','max','step'])if(node.getAttribute(name)!==null)limits[name]=node.getAttribute(name);
-        questions.push({id,question,type,...(target.options?{options:target.options}:{}),...(node.maxLength>0?{maxLength:Math.min(node.maxLength,50000)}:{}),...limits,...(help?{help}:{}),required:required(nodes,container),snapshot:target.shape});
+        questions.push({id,question,type,...rowContext(node,question),...(target.options?{options:target.options}:{}),...(node.maxLength>0?{maxLength:Math.min(node.maxLength,50000)}:{}),...limits,...(help?{help}:{}),required:required(nodes,container),snapshot:target.shape});
       }
       for(const context of roots(scope))for(const group of root.SQCFormState?.attachments(context)||[]){
         if(!group.filename)continue;
@@ -146,7 +168,7 @@
       if(!['checkbox','radio','select'].includes(target.type)){
         const node=target.nodes[0],value=String(message.answer||'');
         if(!value.trim())throw new Error('Enter an answer first.');
-        if(target.customSelect)throw new Error('Select this custom dropdown option manually. The exact choices are not available.');
+        if(target.customSelect){if(message.manual!==true)throw new Error('Use Fill answer on page to open this dropdown and select the exact answer.');return fillClosedDropdown(target,value,message);}
         if(node.isContentEditable){
           if(node.querySelectorAll('*:not(br)').length)throw new Error('This rich-text editor needs manual pasting.');
           node.textContent=value;
@@ -176,6 +198,29 @@
         }
       }
       target.initial=current(target);return {success:true};
+    }
+    async function fillClosedDropdown(target,value,message){
+      const node=target.nodes[0],initial=current(target),initialShape=shape(target);
+      if(Array.from(doc.querySelectorAll('[role=combobox][aria-expanded=true]')).some(other=>other!==node&&visible(other)))throw new Error('Finish the open dropdown before filling another answer.');
+      const selected=()=>root.SQCFormState?.selected(node)||clean(node.getAttribute('aria-valuetext')||node.value);
+      if(selected()===value)return {success:true};
+      node.focus();node.dispatchEvent(new doc.defaultView.MouseEvent('mousedown',{bubbles:true,composed:true}));
+      for(let attempt=0;attempt<15;attempt++){
+        await new Promise(resolve=>doc.defaultView.setTimeout(resolve,40));
+        if(!node.isConnected||target.url!==doc.location.href||current(target)!==initial||shape(target)!==initialShape)throw new Error('The dropdown or your answer changed. Select the option manually.');
+        const options=customOptions(node);
+        if(!options.length){if(attempt===1&&node.getAttribute('aria-expanded')!=='true')node.click();continue;}
+        const option=options.find(option=>text(option)===value);
+        if(!option)throw new Error('The returned answer is not one of this dropdown’s exact options. Select it manually.');
+        if(option.closest('a[href],button:not([type="button"]),input[type="submit"],input[type="reset"]'))throw new Error('Select this option manually.');
+        option.click();
+        for(let read=0;read<10;read++){
+          if(selected()===value||option.isConnected&&option.getAttribute('aria-selected')==='true'){target.initial=current(target);return {success:true};}
+          await new Promise(resolve=>doc.defaultView.setTimeout(resolve,30));
+        }
+        throw new Error('The portal did not confirm the dropdown selection. Review it manually.');
+      }
+      throw new Error('The dropdown did not expose its options. Select the answer manually.');
     }
     function attach(message){
       const target=targets.get(message.id),node=target?.nodes[0];
@@ -222,7 +267,7 @@
       if(root.SQCQAFormBridge!==bridge)return;
       if(sender.id!==root.chrome.runtime.id || !['QA_FORM_FILL','QA_FORM_ATTACH_RESUME','QA_FORM_READ_RESUME','QA_FORM_NORMALIZE_RESUME'].includes(message.type))return;
       if(['QA_FORM_READ_RESUME','QA_FORM_NORMALIZE_RESUME'].includes(message.type)){(message.type==='QA_FORM_READ_RESUME'?bridge.readUpload(message):bridge.normalizeUpload(message)).then(reply).catch(error=>reply({success:false,error:error.message}));return true;}
-      try{reply(message.type==='QA_FORM_ATTACH_RESUME'?root.SQCQAFormBridge.attach(message):root.SQCQAFormBridge.fill(message));}catch(error){reply({success:false,error:error.message});}
+      Promise.resolve().then(()=>message.type==='QA_FORM_ATTACH_RESUME'?bridge.attach(message):bridge.fill(message)).then(reply).catch(error=>reply({success:false,error:error.message}));return true;
     });
   }
   if(typeof module!=='undefined')module.exports={create,attention};

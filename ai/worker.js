@@ -1,5 +1,5 @@
 'use strict';
-importScripts(...['config.js','diagnostics.js','questions.js','client.js','resume-files.js','resume.js','defaults.js','batch.js','form-service.js'].map(file=>chrome.runtime.getURL('ai/'+file)));
+importScripts(...['config.js','diagnostics.js','questions.js','context-answers.js','client.js','resume-files.js','resume.js','defaults.js','batch.js','form-service.js'].map(file=>chrome.runtime.getURL('ai/'+file)));
 const requests=new Map();
 const forms=SQCQAForms.create(chrome);
 chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
@@ -72,7 +72,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       let batchIndex=0;
       const answerBatch=async items=>{
         if(!scope)return SQCQuestionClient.answer({config:{...SQC_AI_CONFIG,...requestConfig},items,signal:request.controller.signal,resume:snapshot,defaults:answerDefaults?{source:answerDefaults.source,text:answerDefaults.text}:undefined});
-        const local=new Map(items.map(q=>[q.id,SQCQuestionClient.defaultAnswer(q,answerDefaults)]).filter(([,answer])=>answer));
+        const local=new Map(items.map(q=>[q.id,SQCQuestionClient.defaultAnswer(q,answerDefaults)||globalThis.SQCQAContextAnswers?.answer(q,snapshot,answerDefaults)]).filter(([,answer])=>answer));
         const pending=items.filter(q=>!local.has(q.id));
         const generated=pending.length?await scope.answer(pending,{requestId:message.requestId+'_'+(++batchIndex),signal:request.controller.signal}):[];
         return SQCQuestionClient.normalize({answers:[...local.values(),...generated]},items);

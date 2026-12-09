@@ -132,7 +132,7 @@ function renderAnswers(){
     node.querySelector('label').htmlFor=input.id;
     if(input.tagName!=='FIELDSET')input.addEventListener('input',()=>{item.answer=input.value;editedAnswers.set(item.id,item.answer);updateInsights();});
     if(item.needsInput || item.error){const reason=node.querySelector('.reason');reason.hidden=false;reason.textContent=item.reason || 'This question needs your personal information. Enter your answer below.';}
-    else if(item.draft){const reason=node.querySelector('.reason');reason.hidden=false;reason.classList.add('draft-note');reason.textContent='Behavioral draft: the scenario may be inferred. Confirm or edit it to match your actual experience before using it.';}
+    else if(item.draft){const reason=node.querySelector('.reason');reason.hidden=false;reason.classList.add('draft-note');reason.textContent='Draft answer: details or a scenario may be inferred. Confirm or edit it to match your actual experience before using it.';}
     node.querySelector('.mark-reviewed').addEventListener('click',()=>{if(!item.answer.trim()&&!(item.type==='checkbox'&&!item.needsInput)){status('Enter an answer before marking it reviewed.',true);return;}item.reviewed=true;updateInsights();if(questionSources.has(item.id)&&$('#apply-text').checked&&!item.options)applyChoice(item,true);});
     node.querySelector('.copy').addEventListener('click',()=>copy(item.answer));
     const assign=document.createElement('button');assign.type='button';assign.textContent='Assign to field';assign.addEventListener('click',()=>{if(item.draft&&!item.reviewed){status('Review and mark this draft reviewed before assigning it.',true);return;}assignAnswerToField(item.answer,'Answer');});node.querySelector('.answer-actions').append(assign);
@@ -318,12 +318,13 @@ async function detectQuestions(manual=false){
     liveFields=result.fields||[];
     renderCoverage(result);
     for(const field of liveFields)if(!field.filled)choiceStates.delete(field.id);
-    const live=new Map(result.questions.map(q=>[q.id,q]));queuedQuestions=queuedQuestions.filter(q=>!q.source || live.has(q.id)).map(q=>{
+    const answerable=result.questions.filter(q=>!q.help?.startsWith('File upload:'));
+    const live=new Map(answerable.map(q=>[q.id,q]));queuedQuestions=queuedQuestions.filter(q=>!q.source || live.has(q.id)).map(q=>{
       const latest=live.get(q.id);if(q.source && latest?.source.snapshot!==q.source.snapshot){
         for(const card of Array.from($('#question-list').children))if(card.dataset.questionId===q.id)card.remove();return latest;
       }return q;
     });
-    const added=result.questions.filter(q=>!dismissedDetected.has(q.id)&&!queuedQuestions.some(item=>item.id===q.id));
+    const added=answerable.filter(q=>!dismissedDetected.has(q.id)&&!queuedQuestions.some(item=>item.id===q.id));
     queuedQuestions.push(...added.slice(0,Math.max(0,100-queuedQuestions.length)));renderQuestions();
     if($('#attach-resume').checked)attachResumeFields(result.questions);
     const filled=liveFields.filter(field=>field.filled).length;

@@ -14,6 +14,9 @@
       const result={id,question:raw.question.trim(),...(raw.type?{type}:{})};
       if(raw.required!==undefined)result.required=raw.required===true;
       if(raw.help!==undefined && typeof raw.help==='string')result.help=raw.help.slice(0,2000);
+      if(['education','employment'].includes(raw.section))result.section=raw.section;
+      if(Number.isInteger(raw.entryIndex)&&raw.entryIndex>=0&&raw.entryIndex<50)result.entryIndex=raw.entryIndex;
+      if(raw.entry&&typeof raw.entry==='object')result.entry=Object.fromEntries(['school','degree','company','title'].filter(key=>typeof raw.entry[key]==='string').map(key=>[key,raw.entry[key].slice(0,200)]));
       if(type==='number')for(const name of ['min','max','step']){
         if(raw[name]!==undefined && raw[name]!==''){
           if(name==='step'&&raw[name]==='any'){result[name]='any';continue;}

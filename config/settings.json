@@ -28,6 +28,7 @@
     "applyText": true
   },
   "answers": {
+    "workAuthorization": "Yes",
     "sponsorship": "No",
     "gender": "Male",
     "race": "Two or more races",

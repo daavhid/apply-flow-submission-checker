@@ -24,7 +24,8 @@
       if(/bachelor|master|doctor|associate|degree|diploma/i.test(header[1])){
         const date=/([A-Za-z]+)\s+(?:(\d{1,2}),?\s+)?(\d{4})/.exec(parts.at(-1)||'');
         const graduationMonth=date?month(date[1]+' '+date[3]):'';
-        education.push({school:header[0],degree:header[1],...(date?{graduationYear:date[3],graduationDate:graduationMonth+(date[2]?'-'+date[2].padStart(2,'0'):'')}:{}),source:'candidate_reference'});
+        const years=(parts.at(-1)||'').match(/\b(?:19|20)\d{2}\b/g)||[];
+        education.push({school:header[0],degree:header[1],...(years.length>1?{startDate:years[0],endDate:years.at(-1),graduationYear:years.at(-1)}:date?{graduationYear:date[3],graduationDate:graduationMonth+(date[2]?'-'+date[2].padStart(2,'0'):'')}:{}),source:'candidate_reference'});
       }
     }
     workHistory.sort((a,b)=>Number(b.current)-Number(a.current)||(b.endDate||b.startDate).localeCompare(a.endDate||a.startDate));

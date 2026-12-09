@@ -14,6 +14,9 @@
           !['text','textarea','number','select','radio','checkbox'].includes(item.type)) throw new Error('A screening question has invalid text or type.');
       const result = {id:item.id,question:item.question,type:item.type,required:item.required === true};
       if (typeof item.help === 'string') result.help = item.help.slice(0,2000);
+      if (['education','employment'].includes(item.section)) result.section=item.section;
+      if (Number.isInteger(item.entryIndex)&&item.entryIndex>=0&&item.entryIndex<50) result.entryIndex=item.entryIndex;
+      if (item.entry&&typeof item.entry==='object') result.entry=Object.fromEntries(['school','degree','company','title'].filter(key=>typeof item.entry[key]==='string').map(key=>[key,item.entry[key].slice(0,200)]));
       if (item.type === 'number') for (const name of ['min','max','step']) {
         if (item[name] === undefined || item[name] === '') continue;
         if (name === 'step' && item[name] === 'any') {result[name] = 'any';continue;}
@@ -49,13 +52,13 @@
       if(question.type==='checkbox'){
         const selected=typeof answer.answer==='string'&&question.options.includes(answer.answer)?[answer.answer]:answer.answer;
         if(!Array.isArray(selected)||new Set(selected).size!==selected.length||selected.some(value=>!question.options.includes(value)))return {id:answer.id,status:'NEEDS_INPUT',answer:'',reason:'The checkbox answers did not match available options. Return an array of exact option labels.'};
-        return {id:answer.id,status:'ANSWERED',answer:[...selected]};
+        return {id:answer.id,status:'ANSWERED',answer:[...selected],...(answer.draft===true?{draft:true}:{})};
       }
       if (typeof answer.answer !== 'string' || !answer.answer.trim()) throw new Error('An answered question must contain a nonempty answer.');
       if (question.options && (!question.options.includes(answer.answer) ||
           (answer.matchedOption != null && answer.matchedOption !== answer.answer))) return {id:answer.id,status:'NEEDS_INPUT',answer:'',reason:'The answer did not match an available portal option.'};
       if (question.maxLength && answer.answer.length > question.maxLength) return {id:answer.id,status:'NEEDS_INPUT',answer:'',reason:'The answer exceeds this field’s character limit.'};
-      return {id:answer.id,status:'ANSWERED',answer:answer.answer,matchedOption:question.options ? answer.answer : null};
+      return {id:answer.id,status:'ANSWERED',answer:answer.answer,matchedOption:question.options ? answer.answer : null,...(answer.draft===true?{draft:true}:{})};
     });
     for (const question of requested) if (!ids.has(question.id)) normalized.push({id:question.id,status:'NEEDS_INPUT',answer:'',reason:'ApplyFlow did not return an answer for this field.'});
     return normalized;

@@ -8,7 +8,7 @@ Government or quasi-public agency employment currently or in the past five years
 FINRA registration, current or past: No.
 Referred by an employee: No. Referral employee name: Not applicable.
 How I heard about the role: Job platform.
-Security clearance: No.
+Security clearance: Not specified - ask for confirmation.
 Valid driver's license: Yes.
 Professional or job-related licenses/certifications: No.
 Languages other than English: No.
@@ -19,9 +19,9 @@ Veteran status answer: I am not a protected veteran.
 SMS application updates consent: No.
 Legal-gender identification, pronouns and sexual orientation: Not specified - ask for confirmation. Do not infer these from gender or race/ethnicity.
 
-Work authorization: Yes, as confirmed by the applier; confirm the applicable country before using this for country-specific questions. This does not establish citizenship or sponsorship status.
+Work authorization: Yes.
 Visa sponsorship now or in future: No.
-Salary preference: Prefer the upper boundary of the posted base salary range; the midpoint is also acceptable if it is strictly above 100,000 annually. Confirm the currency before applying this threshold. For a numeric expected base salary, prefer the posted upper boundary when it exceeds that threshold. If no posted range is supplied, or the upper boundary is 100,000 or less, ask for confirmation. Do not invent a posted range, include bonus/equity in base salary, or convert hourly/monthly pay without confirmed units.
+Salary preference: Use the midpoint of the posted annual base salary range: (minimum + maximum) / 2. Use the posted currency and annual units. If no annual base range is supplied, ask for confirmation. Total compensation is not base salary: use an explicit total compensation preference or ask for confirmation. Do not invent bonus/equity or convert hourly/monthly pay without confirmed units.
 Notice period and start availability: Not specified - ask for confirmation.
 Location, onsite/hybrid preferences and travel: Not specified - ask for confirmation.
 
@@ -32,10 +32,10 @@ Names, contact details, education and technical experience must match the select
     const text=value=>{if(typeof value!=='string'||value.trim().length>100000)throw new Error('Answer facts must be text up to 100,000 characters.');return value.trim();};
     async function read(version){
       if(deployment){const policy=await deployment.load(),a=policy.answers;let text=starter;
-        for(const [from,to] of [['Visa sponsorship now or in future: No.','Visa sponsorship now or in future: '+a.sponsorship+'.'],['Gender answer: Male.','Gender answer: '+a.gender+'.'],['Hispanic/Latino answer: No.','Hispanic/Latino answer: '+a.hispanicLatino+'.'],['Veteran status answer: I am not a protected veteran.','Veteran status answer: '+a.veteranStatus+'.'],['SMS application updates consent: No.','SMS application updates consent: '+a.smsUpdates+'.'],['Race/ethnicity answer preference: Two or more races; if unavailable, Prefer not to say.','Race/ethnicity answer preference: '+a.race+'; if unavailable, '+a.raceFallback+'.']])text=text.replace(from,to);
+        for(const [from,to] of [['Work authorization: Yes.','Work authorization: '+a.workAuthorization+'.'],['Visa sponsorship now or in future: No.','Visa sponsorship now or in future: '+a.sponsorship+'.'],['Gender answer: Male.','Gender answer: '+a.gender+'.'],['Hispanic/Latino answer: No.','Hispanic/Latino answer: '+a.hispanicLatino+'.'],['Veteran status answer: I am not a protected veteran.','Veteran status answer: '+a.veteranStatus+'.'],['SMS application updates consent: No.','SMS application updates consent: '+a.smsUpdates+'.'],['Race/ethnicity answer preference: Two or more races; if unavailable, Prefer not to say.','Race/ethnicity answer preference: '+a.race+'; if unavailable, '+a.raceFallback+'.']])text=text.replace(from,to);
         return {text,version:'deployment:'+JSON.stringify(a),resumeVersion:version,source:'extension_defaults'};
       }
-      const value=(await session.get('qaAnswerDefaults')).qaAnswerDefaults;return value&&value.resumeVersion===version?value:{text:starter,version:'extension-defaults-2.9.0',resumeVersion:version,source:'extension_defaults'};
+      const value=(await session.get('qaAnswerDefaults')).qaAnswerDefaults;return value&&value.resumeVersion===version?value:{text:starter,version:'extension-defaults-2.12.0',resumeVersion:version,source:'extension_defaults'};
     }
     const state=version=>serial(async()=>({active:await read(version),template:(await local.get('qaDefaultTemplate')).qaDefaultTemplate ?? starter,starter}));
     const save=(input,version)=>serial(async()=>{

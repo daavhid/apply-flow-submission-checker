@@ -86,7 +86,7 @@
         degreeName=degreeName.replace(/\s*[,|–—-]\s*(?:19|20)\d{2}.*$/,'').trim();
         const majorMatch=/\b(?:in|of)\s+(?:science|arts|engineering|business administration)\s+in\s+(.+)|\bin\s+(.+)$/i.exec(degreeName);
         const major=(majorMatch?.[1]||majorMatch?.[2]||'').trim();
-        if(schoolName)education.push({school:schoolName,degree:degreeName,major,graduationYear:years.at(-1)||'',endDate:years.at(-1)||'',evidence:nearby.join('\n')});
+        if(schoolName)education.push({school:schoolName,degree:degreeName,major,...(years.length>1?{startDate:years[0]}:{}),graduationYear:years.at(-1)||'',endDate:years.at(-1)||'',evidence:nearby.join('\n')});
       });
     }
     const skills=[];
@@ -148,6 +148,20 @@
     const exact=/^(\d+(?:\.\d+)?)(\+)?(?:\s*(?:years?|yrs?))?$/.exec(String(answer).trim());
     return exact && !fact.minimum && (exact[2] ? Number(exact[1])>fact.value : Number(exact[1])!==fact.value) ? fact : null;
   }
-  root.SQCResumeContext={parse,skillNames,experienceValue,educationValue,numericFact,numberMismatch};
+  function mergeFacts(provided,parsed,profileEducation=[]){
+    const clean=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const fill=(rows,fallback,keys)=>rows.map(row=>{
+      const matches=fallback.filter(other=>keys.every(key=>row[key]&&other[key]&&clean(row[key])===clean(other[key]))&&
+        (!row.degree||!other.degree||clean(row.degree)===clean(other.degree))&&
+        ['startDate','endDate'].every(key=>!row[key]||!other[key]||String(row[key]).slice(0,4)===String(other[key]).slice(0,4)));
+      if(matches.length!==1)return {...row};
+      const result={...matches[0],...row};for(const [key,value] of Object.entries(matches[0]))if(result[key]===undefined||result[key]===null||result[key]==='')result[key]=value;
+      return result;
+    });
+    const p=provided||{},r=parsed||{},work=p.workHistory?.length?p.workHistory:r.workHistory||[];
+    const education=p.education?.length?p.education:r.education?.length?r.education:profileEducation;
+    return {...r,...p,workHistory:fill(work,r.workHistory||[],['company','title']),education:fill(education,profileEducation.length?profileEducation:r.education||[],['school']),skills:skillNames(p.skills?.length?p.skills:r.skills),skillYears:{...r.skillYears,...p.skillYears}};
+  }
+  root.SQCResumeContext={parse,mergeFacts,skillNames,experienceValue,educationValue,numericFact,numberMismatch};
   if(typeof module!=='undefined') module.exports=root.SQCResumeContext;
 })(typeof window!=='undefined'?window:globalThis);

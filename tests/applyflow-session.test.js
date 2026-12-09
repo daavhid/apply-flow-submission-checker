@@ -5,6 +5,8 @@ const policy = require('../content/context-policy');
 const screening = require('../content/screening-policy');
 require('../content/resume-context');
 require('../content/candidate-reference');
+require('../ai/defaults');
+require('../ai/client');
 require('../content/live-progress');
 require('../background/application-journal');
 const localResume = require('../background/local-resume');
@@ -739,6 +741,22 @@ async function screeningMessage(f) {
 const answerResponse = (payload, extra={}) => ({success:true,contractVersion:2,...screening.stamp(payload),requestId:payload.requestId,
   answers:[{id:'why',status:'ANSWERED',answer:'My verified experience fits this role.'}],...extra});
 const jsonResponse = (data,status=200) => ({status,ok:status>=200&&status<300,async json(){return data;}});
+
+test('ApplyFlow resume Q&A sends parsed responsibilities, education, salary and managed defaults without original file data',async()=>{
+ const f=fixture();f.mutate(c=>({...c,profile:{...c.profile,education:[{school:'Example University',startDate:'2010',graduationYear:'2014'}]},
+  job:{...c.job,baseSalaryRange:{min:100000,max:200000,currency:'USD',period:'annual'}},
+  resume:{...c.resume,kind:'tailored',jobId:c.job.id,text:'Candidate 1\nEXPERIENCE\nAcme\nSenior Engineer | 2020 - 2024\nBuilt SQL APIs and automated tests.',facts:{workHistory:[{company:'Acme',title:'Senior Engineer'}],education:[]}}}));
+ const cfg=await f.service.handle({type:'GET_CONFIG'},f.sender(1));
+ let sent;f.intercept((url,options)=>{if(!url.endsWith('/answer-questions'))return;sent=JSON.parse(options.body);return jsonResponse(answerResponse(sent));});
+ const result=await f.service.handle({type:'ANSWER_QUESTIONS',requestId:'context_packet_test',context:cfg.settings.verifiedContext,url:f.tabs[1].url,questions:[{id:'why',question:'Why this role?',type:'textarea'}]},f.sender(1));
+ assert.equal(result.success,true);assert.equal(sent.resumeContext,undefined,'Server resumes must not be relabelled as local uploads');
+ assert.match(sent.answerContext.resume.facts.workHistory[0].description,/SQL APIs/);
+ assert.equal(sent.answerContext.resume.facts.education[0].startDate,'2010');
+ assert.equal(sent.answerContext.job.baseSalaryRange.max,200000);
+ assert.match(sent.answerContext.answerDefaults.text,/Work authorization: Yes/);assert.match(sent.answerContext.answerDefaults.text,/Use the midpoint/);
+ assert.match(sent.customInstructions,/TECHNICAL PRACTICE DRAFTS/);assert.match(sent.customInstructions,/draft:true/);assert.ok(sent.customInstructions.length<=4000);
+ assert.equal(JSON.stringify(sent.answerContext).includes('server-csrf'),false);assert.equal(sent.answerContext.resume.dataUrl,undefined);
+});
 
 test('ApplyFlow mixed question batches preserve checkbox arrays, radio/dropdown options and numeric metadata',async()=>{
  const f=fixture(),message=await screeningMessage(f);
