@@ -702,6 +702,12 @@
         await chrome.storage.local.set({ settings: saved });
         return config({}, sender);
       }
+      if (action === 'CHECK_COMPANY_APPLICATION') {
+        const cfg=await config({force:true},sender,false);
+        const c=cfg.settings.verifiedContext;
+        const applied=cfg.applyFlowContext?.duplicate?.confirmed===true||['SUBMITTED','APPLIED','ALREADY_APPLIED'].includes(cfg.applyFlowContext?.currentStatus);
+        return {success:Boolean(c),can_apply:Boolean(c)&&!applied,message:!c?cfg.integration?.message:applied?'This candidate has already submitted this application.':undefined};
+      }
       if (action === 'FETCH_APPLYFLOW_CONTEXT' || action === 'CHECK_DUPLICATE_JOB' || action === 'CHECK_DUPLICATE') {
         const cfg = await config({}, sender);
         if (!cfg.settings.verifiedContext) return { success: false, error: cfg.integration.message };

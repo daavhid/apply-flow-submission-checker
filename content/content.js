@@ -1963,6 +1963,15 @@ window.SubmissionCheckerCore = (function () {
     if (submitInterceptionBound) return;
     submitInterceptionBound = true;
     let pendingStepForm=null,pendingStepUntil=0;
+    const companyGate=window.SQCCompanySubmissionGate.create({
+      fingerprint:()=>JSON.stringify([window.location.href,activeProfile?.id,currentSettings?.verifiedContext?.jobId]),
+      check:()=>new Promise((resolve,reject)=>chrome.runtime.sendMessage({type:'CHECK_COMPANY_APPLICATION'},res=>{
+        if(chrome.runtime.lastError)reject(new Error('ApplyFlow eligibility verification is unavailable. Retry before submitting.'));
+        else resolve(res);
+      })),
+      blocked:message=>SubmissionHUD.showToast('Application blocked: '+message)
+    });
+
     function captureIntermediateTransition(){
       if(!hasVerifiedContext())return;
       capturePreTransitionSnapshot();
@@ -2025,6 +2034,10 @@ window.SubmissionCheckerCore = (function () {
         return;
       }
 
+
+      const checkedAction=target.closest?.('button, input[type="submit"], input[type="button"], a, [role="button"]')||target;
+      if(!companyGate.intercept(event,{action:checkedAction,form:checkedAction.form||checkedAction.closest?.('form'),kind:'click',replay:()=>checkedAction.click()}))return;
+
       // Handle Quick Apply / 1-Click Apply initiation
       if (quickApply) {
         console.log("[Submission Checker] Quick Apply button clicked. Validating candidate context...");
@@ -2044,8 +2057,7 @@ window.SubmissionCheckerCore = (function () {
           SubmissionHUD.showToast(`⛔ 1-Click Apply Blocked: ${fatalContextErr.message}`);
           SubmissionHUD.showBlockingModal(currentValidation, () => {
             // Overridden by applier
-            startQuickApplyVerificationWatcher();
-            target.click();
+            void companyGate.run(()=>{startQuickApplyVerificationWatcher();triggerNativeSubmit(target);});
           });
           return;
         }
@@ -2077,8 +2089,7 @@ window.SubmissionCheckerCore = (function () {
         console.warn("[Submission Checker] SUBMISSION INTERCEPTED & BLOCKED:", currentValidation.errors);
 
         SubmissionHUD.showBlockingModal(currentValidation, async () => {
-          await logPayloadToBackend("OVERRIDDEN_FAILED", currentValidation);
-          triggerNativeSubmit(submitBtn);
+          await companyGate.run(async()=>{await logPayloadToBackend("OVERRIDDEN_FAILED",currentValidation);triggerNativeSubmit(submitBtn);});
         });
 
         return;
@@ -2113,6 +2124,10 @@ window.SubmissionCheckerCore = (function () {
         return;
       }
 
+
+      const checkedForm=event.target,checkedSubmitter=event.submitter;
+      if(!companyGate.intercept(event,{action:checkedSubmitter,form:checkedForm,kind:'submit',replay:()=>checkedForm.requestSubmit(checkedSubmitter||undefined)}))return;
+
       runExtractionAndValidation();
 
       // Safeguard: Never log a submission if there are 0 form fields detected on the page
@@ -2127,10 +2142,11 @@ window.SubmissionCheckerCore = (function () {
         event.stopImmediatePropagation();
 
         SubmissionHUD.showBlockingModal(currentValidation, async () => {
-          await logPayloadToBackend("OVERRIDDEN_FAILED", currentValidation);
-          isSubmittingProgrammatically = true;
-          event.target.submit();
-          setTimeout(() => { isSubmittingProgrammatically = false; }, 500);
+          await companyGate.run(async()=>{
+            await logPayloadToBackend("OVERRIDDEN_FAILED",currentValidation);
+            isSubmittingProgrammatically=true;
+            try{event.target.submit();}finally{setTimeout(()=>{isSubmittingProgrammatically=false;},500);}
+          });
         });
 
         return;
