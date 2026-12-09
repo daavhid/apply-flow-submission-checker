@@ -17,10 +17,14 @@ async function runEmbeddedNavigationSmoke(){
   check(ad.getElementById('widget-record').value==='portal-owned-id','Autofill overwrote a framework-owned hidden record ID');
   await new Promise(resolve=>setTimeout(resolve,250));check(w.fixtureResets===0&&w.location.href===original&&d.getElementById('application-frame'),'Repeated passes dismissed the selected embedded application');check(captures>0,'Navigation snapshot continuity was removed with link rewriting');
   await new Promise((resolve,reject)=>{const script=ad.createElement('script');script.src='/content/submit-intent.js';script.onload=resolve;script.onerror=reject;ad.head.append(script);});
+  await new Promise((resolve,reject)=>{const script=ad.createElement('script');script.src='/content/submission-company-check.js';script.onload=resolve;script.onerror=reject;ad.head.append(script);});
   const form=ad.getElementById('application-form'),next=ad.createElement('button');next.type='submit';next.textContent='Next →';form.append(next);
   let verified=true,transitions=0,reports=0,snapshots=0;
   const notices=[];
+  let resolveEligibility;
   const gate={submissionObserversBound:false,
+    activeProfile:profile,currentSettings:settings(app.location.href),
+    chrome:{runtime:{sendMessage:()=>new Promise(resolve=>{resolveEligibility=resolve;})}},
     submissionIntent:(target,owner,submitEvent)=>app.SQCSubmitIntent.inspect(target,{form:owner,submitEvent}),isQuickApplyTrigger:()=>false,
     hasVerifiedContext:()=>verified,capturePreTransitionSnapshot:()=>snapshots++,capturePageScreenshot:()=>{},detectCurrentStepLabel:()=> 'Experience',
     runExtractionAndValidation:()=>{},currentValidation:{isValid:false,errors:[{rule:'MISSING_RESUME',message:'A later step needs a resume'}]},
@@ -42,6 +46,8 @@ async function runEmbeddedNavigationSmoke(){
   app.Function(source.slice(bannerStart,bannerEnd)+';showAlreadyAppliedBanner({});')();
   verified=true;final.click();
   check(transitions===7&&ad.querySelector('#sqc-portal-lock-banner')&&!form.querySelector('[data-sqc-locked]'),'SQC blocked submission with a duplicate warning or validation issue');
+  resolveEligibility({success:true,can_apply:false,message:'Already applied in ApplyFlow'});
+  await wait(()=>notices.includes('Already applied in ApplyFlow'));
   check(reports>0&&snapshots>0,'SQC stopped watching for confirmation or lost tracking snapshots');
   frame.remove();return 'Passed: delayed embed remains intact, intermediate click/submit navigation stays native with invalid or expired context, and final submission stays native with validation issues.';
 }

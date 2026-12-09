@@ -1874,6 +1874,11 @@ window.SubmissionCheckerCore = (function () {
     submissionObserversBound = true;
     let pendingStepForm=null,pendingStepUntil=0;
     let lastIssueNotice = -Infinity;
+    const checkCompanyApplication = window.SQCCompanySubmissionCheck.create({
+      fingerprint: () => JSON.stringify([window.location.href, activeProfile?.id, currentSettings?.verifiedContext?.jobId]),
+      check: () => chrome.runtime.sendMessage({type: 'CHECK_COMPANY_APPLICATION'}),
+      warn: message => SubmissionHUD.showToast(message)
+    });
     function observeSubmission(quickApply = false) {
       if (!hasVerifiedContext()) {
         if (Date.now() - lastIssueNotice > 1500) {
@@ -1892,6 +1897,7 @@ window.SubmissionCheckerCore = (function () {
         lastIssueNotice = Date.now();
         SubmissionHUD.showToast(`SQC flagged ${issueCount} issue${issueCount === 1 ? '' : 's'}. Review the highlighted fields or the SQC issue list.`);
       }
+      void checkCompanyApplication();
       startQuickApplyVerificationWatcher();
     }
     function captureIntermediateTransition(){
