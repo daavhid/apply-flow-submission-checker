@@ -1,20 +1,5 @@
-Production delivery
-===================
-Pushes and pull requests run the same validation script at `.github/scripts/validate.sh`.
-Production images must build successfully before the deployment job runs. Actions are
-pinned to reviewed commit hashes. Dependencies install from lockfiles with lifecycle
-scripts disabled. Pull requests cannot deploy and receive no production credentials.
+# Extension builds
 
-The production branch is defined in `deploy.json`. Deployment checks that the tested
-commit is still the branch head, pins that exact SHA in Coolify, waits for rollout
-completion, verifies the deployed SHA, and checks public readiness. Raw push-triggered
-Coolify auto-deploy must remain disabled so it cannot bypass these checks. Coolify
-starts the new container and waits for health before removing the previous release.
+Pushes to `main` trigger the private `applyflow-extension-packages` Coolify application. The Docker build runs the tests and creates both extension ZIPs. No public domain or host port is configured.
 
-The repository secret `COOLIFY_API_TOKEN` is limited to this repository's Coolify
-resources. Runtime secrets remain encrypted in Coolify and are not passed to CI.
-Use Actions → CI / CD → Run workflow to retry a production release. The previous
-image is retained for rollback in Coolify. An older superseded commit is skipped.
-
-Extension ZIP files, where applicable, are downloadable from the successful Actions
-run. Cuewave additionally includes its extension ZIP in the gateway `/downloads/`.
+The running container holds the SQC bundle in `/artifacts/submission-checker-extension.zip` and the QA bundle in `/artifacts/applyflow-qa-extension.zip`. An operator with access to the Coolify host can retrieve the files with `docker cp`. To produce the same bundles locally, install the locked dependencies and run `npm run build:all`.
